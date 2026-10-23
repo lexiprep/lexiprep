@@ -42,7 +42,9 @@ jobs:
 
       - name: Health check
         env:
-          HEALTH_URL: ${{ secrets.HEALTH_CHECK_URL || format('http://{0}:8080/health', secrets.SSH_HOST) }}
+          # Through Cloudflare and nginx-proxy: the server firewall keeps app ports
+          # off the internet.
+          HEALTH_URL: ${{ secrets.HEALTH_CHECK_URL || 'https://lexiprep.valeriugutu.com/health' }}
         run: |
           for i in $(seq 1 10); do
             if curl -fsS "$HEALTH_URL" > /dev/null; then
