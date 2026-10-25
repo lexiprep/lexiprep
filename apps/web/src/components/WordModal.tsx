@@ -44,8 +44,8 @@ const errMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
 
 /**
- * A definition that finishes queues its synonyms a moment later, so the first detail to
- * show it done may not show them yet. Polls to wait for them before offering the button.
+ * Synonyms run first, but a definition that hits the wait cap can still finish a moment
+ * before their row is visible. Polls to wait for them before offering the button.
  */
 const MAX_SYNONYM_FOLLOW_UP_POLLS = 5;
 
@@ -82,7 +82,8 @@ export function WordModal({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  // Set once this modal has watched a definition generate: its synonyms follow on their own.
+  // Set once this modal has watched a definition generate, so a synonyms row that lands
+  // a moment later is shown as in progress instead of the manual button.
   const [sawMeaningPending, setSawMeaningPending] = useState(false);
   const [followUpPolls, setFollowUpPolls] = useState(0);
   const awaitsSynonyms = (d: WordDetail | undefined) =>
@@ -144,8 +145,21 @@ export function WordModal({
     // Counts fetches, not renders: one step per detail that still lacks the synonyms.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.dataUpdatedAt]);
-  // Synonyms come after a meaning to read: an AI one, or the user's own.
+  // The manual synonyms button waits for a meaning to read (an AI one, or the user's
+  // own). A run already in flight — synonyms go first — shows above the meaning anyway.
   const hasMeaning = scopedAi?.status === "done" || (d?.notes.length ?? 0) > 0;
+  const synonymsInFlight =
+    !d?.aiSynonyms && (awaitingSynonyms || meaningPending(d))
+      ? { status: "pending" as const, synonyms: null, error: null }
+      : null;
+  const synonymStatus = d?.aiSynonyms?.status ?? synonymsInFlight?.status ?? null;
+  // Mirrors AiSynonymsSection: a finished or in-flight run always shows; the button
+  // needs the feature enabled, and a first request waits until there is a meaning.
+  const showSynonyms =
+    !!d &&
+    (synonymStatus === "done" ||
+      synonymStatus === "pending" ||
+      (d.aiDefinitionEnabled && (synonymStatus === "failed" || hasMeaning)));
 
   // Status shown on the buttons. Source of truth is the server (`d.status`), falling back
   // to the row data while the detail loads. `pending` is an optimistic override applied the
@@ -253,45 +267,46 @@ export function WordModal({
           </p>
         )}
 
-        <div className="modal-section">
-          <WordMeaning
-            bookId={bookId}
-            word={word}
-            definition={d?.definition ?? null}
-            definitionStatus={d?.definitionStatus}
-            notes={d?.notes ?? []}
-            aiSenses={scopedAi?.status === "done" ? scopedAi.senses : null}
-            bookScoped={bookScoped}
-            loading={detail.isLoading}
-            onNotesChanged={refreshDetail}
-          />
+        {d && showSynonyms && (
+          <div className="modal-panel">
+            <AiSynonymsSection
+              bookId={bookId}
+              word={word}
+              language={language}
+              aiSynonyms={d.aiSynonyms ?? synonymsInFlight}
+              enabled={d.aiDefinitionEnabled}
+            />
+          </div>
+        )}
+
+        <div className="modal-panel">
+          <div className="modal-section">
+            <WordMeaning
+              bookId={bookId}
+              word={word}
+              definition={d?.definition ?? null}
+              definitionStatus={d?.definitionStatus}
+              notes={d?.notes ?? []}
+              aiSenses={scopedAi?.status === "done" ? scopedAi.senses : null}
+              bookScoped={bookScoped}
+              loading={detail.isLoading}
+              onNotesChanged={refreshDetail}
+            />
+          </div>
+
+          {/* AI controls only while the user has no definition of their own — their
+              definition outranks the AI one, so offering to generate it is noise. */}
+          {d && d.notes.length === 0 && (
+            <AiDefinitionSection
+              bookId={bookId}
+              word={word}
+              language={language}
+              aiDefinition={scopedAi}
+              enabled={d.aiDefinitionEnabled}
+              bookScoped={bookScoped}
+            />
+          )}
         </div>
-
-        {/* AI controls only while the user has no definition of their own — their
-            definition outranks the AI one, so offering to generate it is noise. */}
-        {d && d.notes.length === 0 && (
-          <AiDefinitionSection
-            bookId={bookId}
-            word={word}
-            language={language}
-            aiDefinition={scopedAi}
-            enabled={d.aiDefinitionEnabled}
-            bookScoped={bookScoped}
-          />
-        )}
-
-        {d && hasMeaning && (
-          <AiSynonymsSection
-            bookId={bookId}
-            word={word}
-            language={language}
-            aiSynonyms={
-              d.aiSynonyms ??
-              (awaitingSynonyms ? { status: "pending", synonyms: null, error: null } : null)
-            }
-            enabled={d.aiDefinitionEnabled}
-          />
-        )}
 
         {d && d.forms.length > 1 && (
           <div className="modal-section">

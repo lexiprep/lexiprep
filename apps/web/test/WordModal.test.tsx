@@ -278,29 +278,41 @@ describe("WordModal", () => {
     expect(screen.queryByRole("button", { name: /AI definition/ })).not.toBeInTheDocument();
   });
 
-  it("shows synonyms only after a meaning to read, right below it", async () => {
+  it("shows synonyms above the meaning, in their own panel", async () => {
     const synonyms = { status: "done" as const, synonyms: ["sea", "deep"], error: null };
     vi.mocked(api.getWordDetail).mockResolvedValue(detail({ aiSynonyms: synonyms }));
-    const { unmount } = renderModal(undefined, undefined, true);
-    expect(await screen.findByText("a large body of salt water")).toBeInTheDocument();
-    expect(screen.queryByText("Synonyms")).not.toBeInTheDocument();
+    const { unmount, container } = renderModal(undefined, undefined, true);
+    expect(await screen.findByText("sea")).toBeInTheDocument();
+    const panels = container.querySelectorAll(".modal-panel");
+    expect(panels).toHaveLength(2);
+    expect(panels[0]).toHaveTextContent("Synonyms");
+    expect(panels[0]).toHaveTextContent("sea");
+    expect(panels[1]).toHaveTextContent("Definition");
+    expect(panels[1]).toHaveTextContent("a large body of salt water");
     unmount();
 
     vi.mocked(api.getWordDetail).mockResolvedValue(
       detail({ aiDefinition: aiMeaning, aiSynonyms: synonyms }),
     );
-    renderModal(undefined, undefined, true);
+    const second = renderModal(undefined, undefined, true);
     expect(await screen.findByText("sea")).toBeInTheDocument();
     expect(screen.getByText("deep")).toBeInTheDocument();
+    const again = second.container.querySelectorAll(".modal-panel");
+    expect(again[0]).toHaveTextContent("Synonyms");
+    expect(again[1]).toHaveTextContent("AI definition");
+    expect(again[1]).toHaveTextContent("a very large sea");
   });
 
-  it("offers the synonyms button next to the user's own definition", async () => {
+  it("offers the synonyms button above the user's own definition", async () => {
     vi.mocked(api.checkUsage).mockResolvedValue({ allowed: true, windows: [] });
     vi.mocked(api.getWordDetail).mockResolvedValue(
       detail({ aiDefinitionEnabled: true, notes: [{ id: "n1", note: "my own meaning" }] }),
     );
-    renderModal(undefined, undefined, true);
-    expect(await screen.findByRole("button", { name: /AI synonyms/ })).toBeInTheDocument();
+    const { container } = renderModal(undefined, undefined, true);
+    const button = await screen.findByRole("button", { name: /AI synonyms/ });
+    const panels = container.querySelectorAll(".modal-panel");
+    expect(panels[0]).toContainElement(button);
+    expect(panels[1]).toHaveTextContent("my own meaning");
   });
 
   it("waits for the synonyms a definition it watched finish, instead of offering the button", async () => {
@@ -313,10 +325,18 @@ describe("WordModal", () => {
         }),
       )
       .mockResolvedValue(detail({ aiDefinitionEnabled: true, aiDefinition: aiMeaning }));
-    renderModal(undefined, undefined, true);
+    const { container } = renderModal(undefined, undefined, true);
+
+    expect(await screen.findByText(/Finding synonyms/)).toBeInTheDocument();
+    const panels = container.querySelectorAll(".modal-panel");
+    expect(panels[0]).toHaveTextContent("Finding synonyms");
+    expect(panels[1]!.textContent).toMatch(/Generating from this book/);
 
     expect(await screen.findByText("a very large sea", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText(/Finding synonyms/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /AI synonyms/ })).not.toBeInTheDocument();
+    const after = container.querySelectorAll(".modal-panel");
+    expect(after[0]).toHaveTextContent("Finding synonyms");
+    expect(after[1]).toHaveTextContent("a very large sea");
   });
 });

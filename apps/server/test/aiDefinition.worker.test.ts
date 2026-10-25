@@ -3,7 +3,12 @@ import { and, asc, eq } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db, schema } from "../src/db/client.js";
 import { env } from "../src/env.js";
-import { processAiDefinition, type AiDefinitionDeps } from "../src/queue/processAiDefinition.js";
+import {
+  MAX_SYNONYM_WAITS,
+  processAiDefinition,
+  SYNONYM_WAIT_SECONDS,
+  type AiDefinitionDeps,
+} from "../src/queue/processAiDefinition.js";
 import type { chatJson, ChatJsonResult } from "../src/ai/openrouter.js";
 import type { AiDefinitionOutput } from "../src/ai/definitionPrompt.js";
 import {
@@ -14,7 +19,7 @@ import {
   createUser,
 } from "./helpers/db.js";
 
-const { aiDefinitions, wordSenses, featureUsageEvents } = schema;
+const { aiDefinitions, aiWordSynonyms, wordSenses, featureUsageEvents } = schema;
 
 const SLUG = "ai-word-definition-from-context";
 
@@ -68,6 +73,13 @@ beforeEach(async () => {
     { word: "whales", lemma: "whale", count: 2, example: "Whales sang in the deep." },
   ]);
   await addFeatureLimit(SLUG, "minute", 10);
+  // Settled synonyms: the definition model runs only after theirs has.
+  await db.insert(aiWordSynonyms).values({
+    language: "en",
+    lemma: "whale",
+    status: "done",
+    synonyms: ["cetacean"],
+  });
 });
 
 afterEach(() => {
@@ -212,21 +224,78 @@ describe("processAiDefinition", () => {
     expect(await usageCount()).toBe(0);
   });
 
-  it("asks for the word's synonyms once the definition is done, with the book as context", async () => {
+  it("asks for synonyms and waits, without calling the definition model", async () => {
+    await db.delete(aiWordSynonyms).where(eq(aiWordSynonyms.lemma, "whale"));
     await addAiDefinition(bookId, "whale");
-    const { requestSynonyms, deps } = makeDeps();
+    const { chat, requeue, requestSynonyms, deps } = makeDeps();
 
     await processAiDefinition({ bookId, lemma: "whale" }, logger, deps);
 
+    expect(chat).not.toHaveBeenCalled();
     expect(requestSynonyms).toHaveBeenCalledWith({
       language: "en",
       lemma: "whale",
       userId,
       bookId,
     });
+    expect(requeue).toHaveBeenCalledWith(
+      { bookId, lemma: "whale", synonymWaits: 1 },
+      { startAfter: SYNONYM_WAIT_SECONDS },
+    );
+    expect((await jobRow())!.status).toBe("pending");
+    expect(await usageCount()).toBe(0);
   });
 
-  it("asks for no synonyms when the definition fails", async () => {
+  it("still waits while synonyms are pending", async () => {
+    await db
+      .update(aiWordSynonyms)
+      .set({ status: "pending", synonyms: null })
+      .where(eq(aiWordSynonyms.lemma, "whale"));
+    await addAiDefinition(bookId, "whale");
+    const { chat, requeue, deps } = makeDeps();
+
+    await processAiDefinition({ bookId, lemma: "whale" }, logger, deps);
+
+    expect(chat).not.toHaveBeenCalled();
+    expect(requeue).toHaveBeenCalledTimes(1);
+    expect((await jobRow())!.status).toBe("pending");
+  });
+
+  it("defines the word once the synonyms wait is exhausted", async () => {
+    await db
+      .update(aiWordSynonyms)
+      .set({ status: "pending", synonyms: null })
+      .where(eq(aiWordSynonyms.lemma, "whale"));
+    await addAiDefinition(bookId, "whale");
+    const { chat, requeue, deps } = makeDeps();
+
+    await processAiDefinition(
+      { bookId, lemma: "whale", synonymWaits: MAX_SYNONYM_WAITS },
+      logger,
+      deps,
+    );
+
+    expect(requeue).not.toHaveBeenCalled();
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect((await jobRow())!.status).toBe("done");
+  });
+
+  it("defines the word once synonyms have failed", async () => {
+    await db
+      .update(aiWordSynonyms)
+      .set({ status: "failed", error: "model exploded", synonyms: null })
+      .where(eq(aiWordSynonyms.lemma, "whale"));
+    await addAiDefinition(bookId, "whale");
+    const { chat, requestSynonyms, deps } = makeDeps();
+
+    await processAiDefinition({ bookId, lemma: "whale" }, logger, deps);
+
+    expect(requestSynonyms).not.toHaveBeenCalled();
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect((await jobRow())!.status).toBe("done");
+  });
+
+  it("does not call synonyms again when the definition model fails", async () => {
     await addAiDefinition(bookId, "whale");
     const { chat, requestSynonyms, deps } = makeDeps();
     chat.mockRejectedValue(new Error("model exploded"));
@@ -234,17 +303,21 @@ describe("processAiDefinition", () => {
     await processAiDefinition({ bookId, lemma: "whale" }, logger, deps);
 
     expect(requestSynonyms).not.toHaveBeenCalled();
+    expect((await jobRow())!.status).toBe("failed");
   });
 
-  it("keeps the definition done when queueing the synonyms fails", async () => {
+  it("keeps the definition pending when queueing the synonyms fails", async () => {
+    await db.delete(aiWordSynonyms).where(eq(aiWordSynonyms.lemma, "whale"));
     await addAiDefinition(bookId, "whale");
-    const { requestSynonyms, deps } = makeDeps();
+    const { chat, requeue, requestSynonyms, deps } = makeDeps();
     requestSynonyms.mockRejectedValue(new Error("queue down"));
 
     await processAiDefinition({ bookId, lemma: "whale" }, logger, deps);
 
-    expect(await jobRow()).toMatchObject({ status: "done", error: null });
-    expect(await usageCount()).toBe(1);
+    expect(chat).not.toHaveBeenCalled();
+    expect(requeue).toHaveBeenCalledTimes(1);
+    expect((await jobRow())!.status).toBe("pending");
+    expect(await usageCount()).toBe(0);
   });
 
   it("fails cleanly when the API key is not configured", async () => {

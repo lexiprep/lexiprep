@@ -37,7 +37,7 @@ export type { AiDefinitionJob, GeneralAiDefinitionJob, AiSynonymsJob };
 
 let boss: PgBoss | null = null;
 
-/** The automatic follow-up to a finished definition never retries a failed attempt. */
+/** A definition waits on this. A failed synonyms attempt is not retried from here. */
 const requestSynonyms = (p: SynonymsRequest) =>
   requestAiSynonyms(p.language, p.lemma, p.userId, p.bookId, { retryFailed: false });
 

@@ -10,6 +10,7 @@ import {
   processGeneralAiDefinition,
   type GeneralAiDefinitionDeps,
 } from "../src/queue/processGeneralAiDefinition.js";
+import { SYNONYM_WAIT_SECONDS } from "../src/queue/processAiDefinition.js";
 import { getDictionarySenses, getGlobalAiSenses } from "../src/dictionary/service.js";
 import type { ChatJsonResult } from "../src/ai/openrouter.js";
 import type { AiDefinitionOutput } from "../src/ai/definitionPrompt.js";
@@ -28,7 +29,7 @@ vi.mock("../src/queue/boss.js", () => ({
   stopQueue: vi.fn(),
 }));
 
-const { aiWordDefinitions, wordSenses, featureUsageEvents } = schema;
+const { aiWordDefinitions, aiWordSynonyms, wordSenses, featureUsageEvents } = schema;
 const SLUG = "ai-word-definition-general";
 
 const logger = { info() {}, warn() {}, error() {} } as unknown as FastifyBaseLogger;
@@ -116,6 +117,12 @@ describe("requestGeneralAiDefinition", () => {
 describe("processGeneralAiDefinition", () => {
   beforeEach(async () => {
     await db.insert(aiWordDefinitions).values({ language: "en", lemma: "whale" });
+    await db.insert(aiWordSynonyms).values({
+      language: "en",
+      lemma: "whale",
+      status: "done",
+      synonyms: ["cetacean"],
+    });
   });
 
   it("stores the meanings globally — no book, and out of the dictionary's lane", async () => {
@@ -159,15 +166,23 @@ describe("processGeneralAiDefinition", () => {
     expect(system).toContain("most common everyday meaning first");
   });
 
-  it("asks for the word's synonyms once done, with no book", async () => {
-    const { requestSynonyms, deps } = makeDeps();
+  it("asks for synonyms and waits, without calling the definition model", async () => {
+    await db.delete(aiWordSynonyms).where(eq(aiWordSynonyms.lemma, "whale"));
+    const { chat, requeue, requestSynonyms, deps } = makeDeps();
     await processGeneralAiDefinition({ language: "en", lemma: "whale", userId }, logger, deps);
+    expect(chat).not.toHaveBeenCalled();
     expect(requestSynonyms).toHaveBeenCalledWith({
       language: "en",
       lemma: "whale",
       userId,
       bookId: null,
     });
+    expect(requeue).toHaveBeenCalledWith(
+      { language: "en", lemma: "whale", userId, synonymWaits: 1 },
+      { startAfter: SYNONYM_WAIT_SECONDS },
+    );
+    const [row] = await db.select().from(aiWordDefinitions).where(eq(aiWordDefinitions.lemma, "whale"));
+    expect(row!.status).toBe("pending");
   });
 
   it("charges the requester and records the usage", async () => {

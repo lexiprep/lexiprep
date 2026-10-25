@@ -8,9 +8,9 @@ const SLUG: PaidFeatureSlug = "ai-word-synonyms";
 
 /**
  * The word modal's Synonyms section (spec 15): the word's AI synonyms, shared across
- * books. The modal shows it only once the word has a meaning to read first (an AI one,
- * or the user's own). New AI definitions bring their synonyms on their own; the button
- * is for words defined before synonyms existed, and for a failed attempt.
+ * books, shown above the meaning. A definition request runs them first; the button is
+ * for words that already have a meaning (the user's own, or an AI one from before
+ * synonyms existed) and for a failed attempt.
  */
 export function AiSynonymsSection({
   bookId,

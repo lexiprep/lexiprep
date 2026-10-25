@@ -15,7 +15,7 @@ import {
   type AiDefinitionOutput,
 } from "../ai/definitionPrompt.js";
 import type { chatJson } from "../ai/openrouter.js";
-import { requestSynonymsQuietly, type SynonymsRequest } from "./processAiDefinition.js";
+import { holdForSynonyms, type SynonymsRequest } from "./processAiDefinition.js";
 
 /** Matches the contextual worker: ride out a minute-window backlog, then fail visibly. */
 const MAX_DEFERRALS = 12;
@@ -29,13 +29,15 @@ export interface GeneralAiDefinitionJob {
    */
   userId: string;
   deferrals?: number;
+  /** How many times this job has stepped aside to let the synonyms model finish. */
+  synonymWaits?: number;
 }
 
 /** Injected so tests stub the LLM + requeue without any module mocking. */
 export interface GeneralAiDefinitionDeps {
   chatJson: typeof chatJson;
   requeue: (job: GeneralAiDefinitionJob, opts: { startAfter: number }) => Promise<unknown>;
-  /** Follow a finished definition with the word's synonyms (spec 15). */
+  /** Enqueue the synonyms so their model runs before this definition's. */
   requestSynonyms: (p: SynonymsRequest) => Promise<unknown>;
 }
 
@@ -73,6 +75,16 @@ export async function processGeneralAiDefinition(
     await markFailed(row.id, "AI definitions are not configured");
     return;
   }
+
+  // Synonyms first: don't spend a definition call while theirs is still in flight.
+  const held = await holdForSynonyms(
+    logger,
+    deps,
+    job,
+    { language, lemma, userId, bookId: null },
+    "ai-word-definition",
+  );
+  if (held) return;
 
   const quota = await consume(userId, AI_GENERAL_DEFINITION_SLUG);
   if (!quota.allowed) {
@@ -142,9 +154,6 @@ export async function processGeneralAiDefinition(
       { language, lemma, meanings: meanings.length, model: result.model, costUsd: result.costUsd },
       "ai-word-definition: done",
     );
-    if (updated) {
-      await requestSynonymsQuietly(logger, deps, { language, lemma, userId, bookId: null });
-    }
   } catch (err) {
     if (quota.eventId) await refund(quota.eventId);
     await markFailed(row.id, err instanceof Error ? err.message : String(err));

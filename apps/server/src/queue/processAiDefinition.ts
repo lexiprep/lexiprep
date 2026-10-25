@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../db/client.js";
-import { aiDefinitions, books, bookWords, wordSenses } from "../db/schema.js";
+import { aiDefinitions, aiWordSynonyms, books, bookWords, wordSenses } from "../db/schema.js";
 import { env } from "../env.js";
 import { consume, refund } from "../usage/service.js";
 import { retryAfterSeconds } from "../usage/guard.js";
@@ -24,23 +24,31 @@ const MAX_CONTEXT_EXAMPLES = 5;
  * window exhausted, repeatedly) fails visibly instead of haunting the queue.
  */
 const MAX_DEFERRALS = 12;
+/**
+ * The synonyms model runs before this one. While their row is still pending the
+ * definition job steps aside; this caps how long a stuck synonyms row can hold it.
+ */
+export const SYNONYM_WAIT_SECONDS = 5;
+export const MAX_SYNONYM_WAITS = 60;
 
 export interface AiDefinitionJob {
   bookId: string;
   lemma: string;
   /** How many times this job was re-queued because the usage limit was exhausted. */
   deferrals?: number;
+  /** How many times this job has stepped aside to let the synonyms model finish. */
+  synonymWaits?: number;
 }
 
 /** Injected so tests stub the LLM + requeue without any module mocking. */
 export interface AiDefinitionDeps {
   chatJson: typeof chatJson;
   requeue: (job: AiDefinitionJob, opts: { startAfter: number }) => Promise<unknown>;
-  /** Follow a finished definition with the word's synonyms (spec 15). */
+  /** Enqueue the synonyms so their model runs before this definition's. */
   requestSynonyms: (p: SynonymsRequest) => Promise<unknown>;
 }
 
-/** What a definition worker hands on to the synonyms pipeline once it is done. */
+/** What a definition worker asks the synonyms pipeline to run first. */
 export interface SynonymsRequest {
   language: string;
   lemma: string;
@@ -49,10 +57,56 @@ export interface SynonymsRequest {
 }
 
 /**
- * The synonyms are a side-channel: a failure to queue them is logged, never allowed to
- * turn the definition that just succeeded into a failed one. The modal's button covers it.
+ * True once the synonyms model has finished — `done` or `failed`. A missing or still
+ * `pending` row means the definition model has to wait.
  */
-export async function requestSynonymsQuietly(
+export async function synonymsSettled(language: string, lemma: string): Promise<boolean> {
+  const [row] = await db
+    .select({ status: aiWordSynonyms.status })
+    .from(aiWordSynonyms)
+    .where(and(eq(aiWordSynonyms.language, language), eq(aiWordSynonyms.lemma, lemma)))
+    .limit(1);
+  return !!row && row.status !== "pending";
+}
+
+/**
+ * Hold a definition job until the synonyms model has run. Returns true when the caller
+ * must stop (the job was re-queued). A failure to queue the synonyms is logged and the
+ * definition keeps waiting — it is never failed because the side-channel could not start.
+ */
+export async function holdForSynonyms<J extends { synonymWaits?: number }>(
+  logger: FastifyBaseLogger,
+  deps: {
+    requestSynonyms: (p: SynonymsRequest) => Promise<unknown>;
+    requeue: (job: J, opts: { startAfter: number }) => Promise<unknown>;
+  },
+  job: J,
+  request: SynonymsRequest,
+  queueLabel: string,
+): Promise<boolean> {
+  if (await synonymsSettled(request.language, request.lemma)) return false;
+  const waits = job.synonymWaits ?? 0;
+  if (waits >= MAX_SYNONYM_WAITS) {
+    logger.warn(
+      { language: request.language, lemma: request.lemma, waits },
+      `${queueLabel}: synonyms still pending, defining anyway`,
+    );
+    return false;
+  }
+  await requestSynonymsQuietly(logger, deps, request);
+  await deps.requeue({ ...job, synonymWaits: waits + 1 }, { startAfter: SYNONYM_WAIT_SECONDS });
+  logger.info(
+    { language: request.language, lemma: request.lemma, waits: waits + 1 },
+    `${queueLabel}: waiting for synonyms`,
+  );
+  return true;
+}
+
+/**
+ * The synonyms are a side-channel: a failure to queue them is logged, never allowed to
+ * fail the definition that is waiting on them. The modal's button covers a missed run.
+ */
+async function requestSynonymsQuietly(
   logger: FastifyBaseLogger,
   deps: Pick<AiDefinitionDeps, "requestSynonyms">,
   p: SynonymsRequest,
@@ -103,6 +157,16 @@ export async function processAiDefinition(
     await markFailed(row.id, "AI definitions are not configured");
     return;
   }
+
+  // Synonyms first: don't spend a definition call while theirs is still in flight.
+  const held = await holdForSynonyms(
+    logger,
+    deps,
+    job,
+    { language: book.language, lemma, userId: book.userId, bookId },
+    "ai-definition",
+  );
+  if (held) return;
 
   // Reserve quota before the expensive call (never consume after — that's the race).
   const quota = await consume(book.userId, AI_DEFINITION_SLUG);
@@ -201,14 +265,6 @@ export async function processAiDefinition(
       { bookId, lemma, meanings: meanings.length, model: result.model, costUsd: result.costUsd },
       "ai-definition: done",
     );
-    if (updated) {
-      await requestSynonymsQuietly(logger, deps, {
-        language: book.language,
-        lemma,
-        userId: book.userId,
-        bookId,
-      });
-    }
   } catch (err) {
     if (quota.eventId) await refund(quota.eventId);
     await markFailed(row.id, err instanceof Error ? err.message : String(err));

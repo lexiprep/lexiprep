@@ -9,7 +9,7 @@ export { AI_SYNONYMS_SLUG } from "../usage/features.js";
 
 /**
  * Idempotent request for the AI synonyms of `lemma` (spec 15) — the single enqueue path
- * for both the automatic follow-up to an AI definition and the modal's button. Same
+ * for both the definition workers (synonyms run first) and the modal's button. Same
  * discipline as the definition requests: the conflicting insert decides who enqueues,
  * `done` is final, and `failed` revives only with `retryFailed`. The row is global;
  * `userId` rides on the job because the quota is personal, and `bookId` (when a book is

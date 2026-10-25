@@ -899,6 +899,23 @@ table.words tbody tr:last-child td {
 .modal-section {
   margin-top: 16px;
 }
+/* Synonyms and the meaning are two blocks: each its own panel, stacked with a gap. */
+.word-modal .modal-panel {
+  margin-top: 14px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--th-bg);
+}
+.word-modal .modal-panel + .modal-panel {
+  margin-top: 12px;
+}
+.word-modal .modal-panel > .modal-section {
+  margin-top: 0;
+}
+.word-modal .modal-panel > .modal-section + .modal-section {
+  margin-top: 12px;
+}
 .modal-section h4 {
   font-size: 12px;
   text-transform: uppercase;
