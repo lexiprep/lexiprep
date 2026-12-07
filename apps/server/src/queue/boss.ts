@@ -10,6 +10,7 @@ import {
   type GeneralAiDefinitionJob,
 } from "./processGeneralAiDefinition.js";
 import { processAiSynonyms, type AiSynonymsJob } from "./processAiSynonyms.js";
+import { processAdaptation, type AdaptationJob } from "./processAdaptation.js";
 import { chatJson } from "../ai/openrouter.js";
 import { requestAiSynonyms } from "../ai/synonymService.js";
 import type { SynonymsRequest } from "./processAiDefinition.js";
@@ -26,6 +27,9 @@ export const AI_WORD_DEFINITION_QUEUE = "ai-word-definition";
 /** The queue that generates a word's AI synonyms (spec 15). */
 export const AI_SYNONYMS_QUEUE = "ai-word-synonyms";
 
+/** One job per spine section of an adapted book (spec 16). */
+export const ADAPTATION_QUEUE = "adapt-book";
+
 /** Daily prune of the usage ledger so `feature_usage_events` stays bounded. */
 export const PRUNE_USAGE_QUEUE = "prune-usage-events";
 
@@ -33,7 +37,7 @@ export interface ProcessBookJob {
   bookId: string;
 }
 
-export type { AiDefinitionJob, GeneralAiDefinitionJob, AiSynonymsJob };
+export type { AiDefinitionJob, GeneralAiDefinitionJob, AiSynonymsJob, AdaptationJob };
 
 let boss: PgBoss | null = null;
 
@@ -78,6 +82,16 @@ export async function startQueue(logger: FastifyBaseLogger): Promise<void> {
         chatJson,
         requeue: (payload, opts) => getBoss().send(AI_WORD_DEFINITION_QUEUE, payload, opts),
         requestSynonyms,
+      });
+    }
+  });
+
+  await boss.createQueue(ADAPTATION_QUEUE);
+  await boss.work<AdaptationJob>(ADAPTATION_QUEUE, async (jobs) => {
+    for (const job of jobs) {
+      await processAdaptation(job.data, logger, {
+        chatJson,
+        requeue: (payload, opts) => getBoss().send(ADAPTATION_QUEUE, payload, opts),
       });
     }
   });

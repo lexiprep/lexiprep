@@ -12,12 +12,12 @@ import { extractAndSaveCover } from "../storage/bookCovers.js";
 const INSERT_CHUNK = 1000;
 
 /** Normalize "en-US" -> "en" so it matches the per-user known-words language. */
-function baseLanguage(lang: string | undefined): string {
+export function baseLanguage(lang: string | undefined): string {
   return (lang ?? "en").slice(0, 2).toLowerCase();
 }
 
 /** Function words for the book language. English is the fallback. */
-function stopwordsFor(lang: string): ReadonlySet<string> {
+export function stopwordsFor(lang: string): ReadonlySet<string> {
   if (lang === "es") return SPANISH_STOPWORDS;
   if (lang === "ro") return ROMANIAN_STOPWORDS;
   return ENGLISH_STOPWORDS;

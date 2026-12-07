@@ -10,6 +10,7 @@ import { BookPage } from "./pages/BookPage";
 import { AllBooksPage } from "./pages/AllBooksPage";
 import { BookSettingsPage } from "./pages/BookSettingsPage";
 import { DictionaryPage } from "./pages/DictionaryPage";
+import { ReadingPage } from "./pages/ReadingPage";
 import { LearningPage } from "./pages/LearningPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { StatsPage } from "./pages/StatsPage";
@@ -37,6 +38,7 @@ export function App() {
           <Route path="/books/all" element={<AllBooksPage />} />
           <Route path="/books/:id" element={<BookPage />} />
           <Route path="/books/:id/settings" element={<BookSettingsPage />} />
+          <Route path="/books/:id/reading" element={<ReadingPage />} />
         </Route>
         {/* Outside the layout on purpose: the dictionary is used mid-reading, so no nav. */}
         <Route

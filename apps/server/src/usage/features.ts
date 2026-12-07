@@ -10,6 +10,7 @@ export const PAID_FEATURES = [
   "ai-word-definition-from-context",
   "ai-word-definition-general",
   "ai-word-synonyms",
+  "book-adaptation",
 ] as const;
 
 export type PaidFeatureSlug = (typeof PAID_FEATURES)[number];
@@ -43,6 +44,14 @@ export const FEATURE_META: Record<PaidFeatureSlug, FeatureMeta> = {
     description: "Up to five close synonyms for a word.",
     enforced: true,
   },
+  // No feature_limits row yet: the cap is set after costing one real book (spec 16).
+  // Until then a use is recorded and allowed. `enforced: false` keeps that fail-open
+  // from failing the "every enforced slug is seeded" check.
+  "book-adaptation": {
+    label: "Adapted reading",
+    description: "Rewrites a book in simpler words of the same language.",
+    enforced: false,
+  },
 };
 
 /** Type guard: is `v` a known paid-feature slug? */
@@ -65,3 +74,6 @@ export const AI_GENERAL_DEFINITION_SLUG: PaidFeatureSlug = "ai-word-definition-g
  * after every AI definition, so sharing a slug would halve what a review batch can define.
  */
 export const AI_SYNONYMS_SLUG: PaidFeatureSlug = "ai-word-synonyms";
+
+/** One use per adaptation request. The numeric cap is still open (spec 16). */
+export const BOOK_ADAPTATION_SLUG: PaidFeatureSlug = "book-adaptation";

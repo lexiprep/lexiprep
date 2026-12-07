@@ -609,3 +609,102 @@ export type FeatureLimit = typeof featureLimits.$inferSelect;
 export type NewFeatureLimit = typeof featureLimits.$inferInsert;
 export type FeatureUsageEvent = typeof featureUsageEvents.$inferSelect;
 export type NewFeatureUsageEvent = typeof featureUsageEvents.$inferInsert;
+
+// ── Adapted reading (spec 16) ─────────────────────────────────────────────────
+
+export const ADAPTATION_STATUSES = ["pending", "running", "done", "failed"] as const;
+export type AdaptationStatus = (typeof ADAPTATION_STATUSES)[number];
+
+export const ADAPTATION_TARGETS = ["approximate", "lower", "higher", "lowest"] as const;
+export type AdaptationTarget = (typeof ADAPTATION_TARGETS)[number];
+
+/**
+ * One adaptation of a book. Asking again reuses the row and replaces its sections.
+ * `strength` is how plain the replacements are, chosen from the source overlap.
+ */
+export const bookAdaptations = pgTable(
+  "book_adaptations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bookId: uuid("book_id")
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"),
+    target: text("target").notNull(),
+    /** `light` (near-synonyms) or `plain` (very common substitutes). */
+    strength: text("strength").notNull(),
+    /** Spine sections this generation is expected to write. Done when that many exist. */
+    sectionCount: integer("section_count").notNull(),
+    error: text("error"),
+    model: text("model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    costUsd: real("cost_usd"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("book_adaptations_book_uniq").on(t.bookId)],
+);
+
+/** One spine section. `text` is the stitch of that section's chunks. */
+export const adaptationSections = pgTable(
+  "adaptation_sections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    adaptationId: uuid("adaptation_id")
+      .notNull()
+      .references(() => bookAdaptations.id, { onDelete: "cascade" }),
+    order: integer("order").notNull(),
+    title: text("title"),
+    text: text("text").notNull(),
+  },
+  (t) => [unique("adaptation_sections_order_uniq").on(t.adaptationId, t.order)],
+);
+
+/**
+ * One model call (or a copy-through) inside a section. A retry skips rows already
+ * written. Dropped when the user asks for a new generation.
+ */
+export const adaptationChunks = pgTable(
+  "adaptation_chunks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    adaptationId: uuid("adaptation_id")
+      .notNull()
+      .references(() => bookAdaptations.id, { onDelete: "cascade" }),
+    sectionOrder: integer("section_order").notNull(),
+    order: integer("order").notNull(),
+    text: text("text").notNull(),
+    model: text("model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    costUsd: real("cost_usd"),
+  },
+  (t) => [
+    unique("adaptation_chunks_order_uniq").on(t.adaptationId, t.sectionOrder, t.order),
+  ],
+);
+
+/** Frequency list of the adaptation only. Rebuilt after each generation. */
+export const adaptationWords = pgTable(
+  "adaptation_words",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    adaptationId: uuid("adaptation_id")
+      .notNull()
+      .references(() => bookAdaptations.id, { onDelete: "cascade" }),
+    word: text("word").notNull(),
+    lemma: text("lemma"),
+    count: integer("count").notNull(),
+    isStopword: boolean("is_stopword").notNull().default(false),
+    properNoun: text("proper_noun"),
+  },
+  (t) => [unique("adaptation_words_word_uniq").on(t.adaptationId, t.word)],
+);
+
+export type BookAdaptation = typeof bookAdaptations.$inferSelect;
+export type AdaptationSection = typeof adaptationSections.$inferSelect;
+export type AdaptationChunk = typeof adaptationChunks.$inferSelect;

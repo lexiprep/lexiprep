@@ -262,6 +262,17 @@ against the old `node_modules`. Never run `make install` against production on y
   definition); `POST /api/words/:lemma/ai-synonyms` (`{bookId?}` lends that book's
   sentences) backs the modal's button for older words, the user's own definitions and
   failures. `getWordDetail` returns `aiSynonyms`.
+- **Adapted reading** implemented (`docs/specs/16`): an analyzed EPUB in
+  English, Spanish or Romanian can be rewritten in the same language.
+  `POST /api/books/:id/adaptation` refuses a source whose content words are
+  more than 40% outside `known`, then queues one pg-boss job per spine
+  section. Each chunk of about 1,000–1,500 words is told which lemmas to
+  replace (about 10% stay new; `learning` fills that budget first) and is
+  never given the known vocabulary. Finished chunks are kept, so a retry
+  resumes. The reader is `/books/:id/reading`: the live outside-known share,
+  mark known/learning, simpler / a bit harder / simplest, then an EPUB built
+  with JSZip. The `book-adaptation` slug records a use and has no cap until
+  one real book is costed. Not checked on a real book yet.
 - **Spanish lemmatizer** shipped (`docs/specs/17`), book check still open:
   `@lexiprep/core` 0.9.0 maps Spanish forms with a snapshotted simplemma 2.0.0
   dictionary (English stays on wink). `processBook` flags a Spanish

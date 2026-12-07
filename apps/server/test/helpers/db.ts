@@ -17,6 +17,10 @@ const {
 
 // Child-first so CASCADE has nothing to complain about; covers every app + auth table.
 const TABLES = [
+  "adaptation_words",
+  "adaptation_chunks",
+  "adaptation_sections",
+  "book_adaptations",
   "feature_usage_events",
   "feature_limits",
   "word_notes",

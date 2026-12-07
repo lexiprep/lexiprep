@@ -2467,3 +2467,44 @@ table.words.lookups th.col-last {
     width: 52px;
   }
 }
+
+.reading-ratio {
+  font-size: 28px;
+  font-weight: 650;
+  margin: 0;
+}
+.reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.reading-words {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 28px;
+  max-width: 40rem;
+}
+.reading-words li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.reading-words .grow {
+  flex: 1;
+}
+.reading-chapter {
+  max-width: 40rem;
+  margin: 0 0 36px;
+}
+.reading-chapter h3 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.reading-prose {
+  font-size: 17px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}

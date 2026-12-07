@@ -572,6 +572,31 @@ export const setWordStatus = (
     body: JSON.stringify({ language, source, bookId, items: [{ lemma, status }] }),
   });
 
+// ── Adapted reading (spec 16) ─────────────────────────────────────────────────
+
+export type AdaptationStatus = "pending" | "running" | "done" | "failed";
+export type AdaptationTarget = "approximate" | "lower" | "higher" | "lowest";
+
+export interface AdaptationView {
+  status: AdaptationStatus | null;
+  target: AdaptationTarget | null;
+  error: string | null;
+  /** Share of the adapted text outside the user's known vocabulary. Null until done. */
+  outsideKnownRatio: number | null;
+  sections: { order: number; title: string | null; text: string }[];
+  /** Content lemmas in the adaptation that are not known, most frequent first. */
+  words: { lemma: string; count: number; status: UserWordStatus | null }[];
+}
+
+export const getAdaptation = (id: string) =>
+  request<AdaptationView>(`/api/books/${id}/adaptation`);
+
+export const requestAdaptation = (id: string, target: AdaptationTarget) =>
+  request<{ status: "pending" }>(`/api/books/${id}/adaptation`, {
+    method: "POST",
+    body: JSON.stringify({ target }),
+  });
+
 export const clearWordStatus = (
   lemma: string,
   language: string,
@@ -744,7 +769,8 @@ export const updateSettings = (patch: Partial<UserSettings>) =>
 export type PaidFeatureSlug =
   | "ai-word-definition-from-context"
   | "ai-word-definition-general"
-  | "ai-word-synonyms";
+  | "ai-word-synonyms"
+  | "book-adaptation";
 export type UsageWindow = "minute" | "hour" | "day" | "month";
 
 export interface UsageWindowInfo {

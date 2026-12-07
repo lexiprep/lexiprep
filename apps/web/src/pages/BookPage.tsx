@@ -318,6 +318,11 @@ export function BookPage() {
           ← Books
         </Link>
         <span className="grow" />
+        {ready && book && ["en", "es", "ro"].includes(book.language.slice(0, 2).toLowerCase()) && (
+          <Link to={`/books/${id}/reading`} className="btn ghost slim">
+            Adapted
+          </Link>
+        )}
         {ready && (
           <Link to={`/books/${id}/dictionary`} className="btn ghost slim">
             Dictionary
