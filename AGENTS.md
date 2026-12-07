@@ -264,10 +264,15 @@ against the old `node_modules`. Never run `make install` against production on y
   failures. `getWordDetail` returns `aiSynonyms`.
 - **Spanish lemmatizer** shipped (`docs/specs/17`), book check still open:
   `@lexiprep/core` 0.9.0 maps Spanish forms with a snapshotted simplemma 2.0.0
-  dictionary (English stays on wink; any other language keeps the surface form).
-  `processBook` flags a Spanish closed-class stopword list when the book
-  language is `es`. The spec is not accepted until one Spanish book is checked
-  by hand. Romanian waits on that.
+  dictionary (English stays on wink). `processBook` flags a Spanish
+  closed-class stopword list when the book language is `es`. The spec is not
+  accepted until one Spanish book is checked by hand.
+- **Romanian lemmatizer** shipped (`docs/specs/18`): `@lexiprep/core` 0.10.0
+  maps Romanian forms with a snapshotted simplemma 2.0.0 dictionary
+  (345,456 forms). `processBook` flags a Romanian closed-class stopword
+  list when the book language is `ro`. The spec is not accepted until one
+  Romanian book is checked by hand. Production needs `make install` after
+  this deploy, because the core range changed.
 - Roadmap in `docs/specs/00-overview.md`: (2) lemmatization, (3) enrichment
   (CEFR levels eager / context examples in core / definitions lazy+pluggable —
   Cambridge isn't open-cacheable, default is Free Dictionary API/Wiktionary),

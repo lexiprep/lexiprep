@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import JSZip from "jszip";
 import { readEpub, readPdf, analyzeBook, ENGLISH_STOPWORDS } from "@lexiprep/core";
+import { ROMANIAN_STOPWORDS } from "../stopwords/romanian.js";
 import { SPANISH_STOPWORDS } from "../stopwords/spanish.js";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../db/client.js";
@@ -13,6 +14,13 @@ const INSERT_CHUNK = 1000;
 /** Normalize "en-US" -> "en" so it matches the per-user known-words language. */
 function baseLanguage(lang: string | undefined): string {
   return (lang ?? "en").slice(0, 2).toLowerCase();
+}
+
+/** Function words for the book language. English is the fallback. */
+function stopwordsFor(lang: string): ReadonlySet<string> {
+  if (lang === "es") return SPANISH_STOPWORDS;
+  if (lang === "ro") return ROMANIAN_STOPWORDS;
+  return ENGLISH_STOPWORDS;
 }
 
 /**
@@ -129,7 +137,7 @@ export async function processBook(
         word: f.word,
         lemma: f.lemma ?? null,
         count: f.count,
-        isStopword: (lang === "es" ? SPANISH_STOPWORDS : ENGLISH_STOPWORDS).has(f.word),
+        isStopword: stopwordsFor(lang).has(f.word),
         properNoun: f.properNoun ?? null,
         example: f.example ?? null,
       }));

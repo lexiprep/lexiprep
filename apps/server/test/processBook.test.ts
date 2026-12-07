@@ -186,6 +186,29 @@ describe("processBook", () => {
     }
   });
 
+  it("flags Romanian function words and leaves content words", async () => {
+    const book = await createBook(userId, { status: "uploaded" });
+    await addBookFile(
+      book.id,
+      await makeEpub(
+        "<p>Omul și cartea de pe masă cu oameni din casă în oraș.</p>",
+        "Casa",
+        {},
+        "ro",
+      ),
+    );
+    await processBook(book.id, logger);
+
+    const [updated] = await db.select().from(books).where(eq(books.id, book.id));
+    expect(updated!.language).toBe("ro");
+    for (const word of ["și", "de", "pe", "cu", "din", "în"]) {
+      expect((await wordRow(book.id, word))?.isStopword, word).toBe(true);
+    }
+    for (const word of ["omul", "cartea", "masă", "oameni", "casă", "oraș"]) {
+      expect((await wordRow(book.id, word))?.isStopword, word).toBe(false);
+    }
+  });
+
   it("is idempotent — re-running replaces prior words", async () => {
     const book = await createBook(userId, { status: "uploaded" });
     await addBookFile(book.id, await makeEpub("<p>The fox ran fast.</p>"));
