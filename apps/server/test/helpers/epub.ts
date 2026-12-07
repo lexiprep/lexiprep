@@ -9,6 +9,7 @@ export async function makeEpub(
   body: string,
   title = "Test Book",
   extraFiles: Record<string, string> = {},
+  language = "en",
 ): Promise<Buffer> {
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip");
@@ -42,7 +43,7 @@ export async function makeEpub(
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>${title}</dc:title>
-    <dc:language>en</dc:language>
+    <dc:language>${language}</dc:language>
     <dc:identifier id="bookid">urn:uuid:test-0001</dc:identifier>
   </metadata>
   <manifest>

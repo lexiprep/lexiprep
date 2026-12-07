@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import JSZip from "jszip";
 import { readEpub, readPdf, analyzeBook, ENGLISH_STOPWORDS } from "@lexiprep/core";
+import { SPANISH_STOPWORDS } from "../stopwords/spanish.js";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../db/client.js";
 import { books, bookWords } from "../db/schema.js";
@@ -128,7 +129,7 @@ export async function processBook(
         word: f.word,
         lemma: f.lemma ?? null,
         count: f.count,
-        isStopword: ENGLISH_STOPWORDS.has(f.word),
+        isStopword: (lang === "es" ? SPANISH_STOPWORDS : ENGLISH_STOPWORDS).has(f.word),
         properNoun: f.properNoun ?? null,
         example: f.example ?? null,
       }));

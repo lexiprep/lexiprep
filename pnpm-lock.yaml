@@ -17,8 +17,8 @@ importers:
         specifier: ^10.0.0
         version: 10.0.0
       '@lexiprep/core':
-        specifier: ^0.8.0
-        version: 0.8.0
+        specifier: ^0.9.0
+        version: 0.9.0
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
@@ -979,8 +979,8 @@ packages:
   '@jridgewell/sourcemap-codec@1.5.5':
     resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
 
-  '@lexiprep/core@0.8.0':
-    resolution: {integrity: sha512-+cjdMlG+L7ROWsTR37+D/MfCiJvxEMObdgk7tqGh8Mvq1uXTNocti08U0MMpb8trqBUSdzcJitChIRQgsmYDnw==}
+  '@lexiprep/core@0.9.0':
+    resolution: {integrity: sha512-5Oa6gIBy0D6PmIysmkpPC3adhHUzSwal7KiKvlb+7E+ahNlo31HaPnNRFJsZPvx+8UfrAsqS1ZREzKWYSvb48g==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -2999,7 +2999,7 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.5.5': {}
 
-  '@lexiprep/core@0.8.0':
+  '@lexiprep/core@0.9.0':
     dependencies:
       fast-xml-parser: 5.9.3
       jszip: 3.10.1

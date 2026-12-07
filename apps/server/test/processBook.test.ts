@@ -163,6 +163,29 @@ describe("processBook", () => {
     expect((await wordRow(book.id, "fox"))!.count).toBe(2);
   });
 
+  it("flags Spanish function words and leaves content words", async () => {
+    const book = await createBook(userId, { status: "uploaded" });
+    await addBookFile(
+      book.id,
+      await makeEpub(
+        "<p>El perro de la casa que corre en el parque por un amigo con hambre.</p>",
+        "Casa",
+        {},
+        "es",
+      ),
+    );
+    await processBook(book.id, logger);
+
+    const [updated] = await db.select().from(books).where(eq(books.id, book.id));
+    expect(updated!.language).toBe("es");
+    for (const word of ["el", "de", "la", "que", "en", "por", "con", "un"]) {
+      expect((await wordRow(book.id, word))?.isStopword, word).toBe(true);
+    }
+    for (const word of ["perro", "casa", "corre", "parque", "amigo", "hambre"]) {
+      expect((await wordRow(book.id, word))?.isStopword, word).toBe(false);
+    }
+  });
+
   it("is idempotent — re-running replaces prior words", async () => {
     const book = await createBook(userId, { status: "uploaded" });
     await addBookFile(book.id, await makeEpub("<p>The fox ran fast.</p>"));
