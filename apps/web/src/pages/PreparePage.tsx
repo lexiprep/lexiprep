@@ -256,7 +256,7 @@ function Vocabulary({ path, data }: { path: string; data: Prep }) {
         {cursor > 0 && <button className="btn ghost" onClick={() => setCursor(cursor - 40)}>Previous</button>}
         {words.data?.next != null && <button className="btn ghost" onClick={() => setCursor(words.data!.next!)}>Next</button>}
       </div>
-      {word && <WordModal hideExample bookId={bookId!} word={word.word} language={data.language} source="book" bookScoped
+      {word && <WordModal bookId={bookId!} word={word.word} language={data.language} source="book" bookScoped
         initial={{ word: word.word, level: word.level, status: word.learning ? "learning" : null, example: null }}
         onStatusChange={refreshWords} onClose={() => setWord(undefined)} />}
     </section>

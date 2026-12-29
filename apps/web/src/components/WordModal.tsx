@@ -58,7 +58,6 @@ export function WordModal({
   language,
   source,
   bookScoped,
-  hideExample = false,
   initial,
   onStatusChange,
   onClose,
@@ -72,8 +71,6 @@ export function WordModal({
   /** A specific book is in context (the book page; or the vocabulary page filtered to one
    * book) → the user's own note replaces the dictionary definition. */
   bookScoped?: boolean;
-  /** Upcoming words may have an example from a later chapter. */
-  hideExample?: boolean;
   /** Row data shown instantly; the full detail (definition, note, forms) loads in parallel. */
   initial?: WordModalInitial;
   /** Called after a status change (mark or clear) succeeds. Lets a host with a frozen
@@ -216,7 +213,7 @@ export function WordModal({
   const headWord = d?.word ?? initial?.word ?? word;
   const headLevel = d?.level ?? initial?.level ?? null;
   const headCount = d?.count ?? initial?.count ?? null;
-  const headExample = hideExample ? null : d?.example ?? initial?.example ?? null;
+  const headExample = d?.example ?? initial?.example ?? null;
   // Cross-book totals: how much this word pays off outside the book in context. Only
   // worth showing once it occurs in more than one book — otherwise it repeats `count`.
   const library = d?.library ?? null;
