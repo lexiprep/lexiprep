@@ -525,6 +525,10 @@ select:focus {
 .settings-card + .settings-card {
   margin-top: 16px;
 }
+.requesto-settings { gap: 16px; }
+.requesto-settings p { margin: 0; }
+.requesto-settings p + p { margin-top: 4px; }
+.requesto-status { color: var(--green); }
 /* Read-only book details: label / value pairs. */
 .details-view {
   display: grid;
@@ -2543,13 +2547,13 @@ table.words.lookups th.col-last {
 }
 .prep-panel.card { padding: 20px; }
 .prep-panel p { margin: 0; }
-.prep-actions, .prep-pages, .prep-confirm {
+.prep-actions {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 .prep-actions { flex-wrap: wrap; }
-.prep-pages .field { flex: 1; }
+
 .prep .field input, .prep .field select {
   max-width: 100%;
   width: 100%;
@@ -2586,39 +2590,23 @@ table.words.lookups th.col-last {
   box-shadow: inset 3px 0 var(--accent);
 }
 .prep-read:disabled { opacity: .65; cursor: default; }
-.prep-boundary {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-}
-.prep-excerpt, .prep-boundary p, .prep-match {
+.prep-excerpt {
   font-family: Georgia, serif;
   line-height: 1.65;
   white-space: pre-line;
 }
-.prep-match, .prep-word {
-  background: var(--surface);
-  color: var(--text);
-  width: 100%;
-  text-align: left;
+.prep-sort {
+  background: none;
   border: 0;
-  padding: 12px;
+  color: inherit;
+  font: inherit;
+  padding: 0;
   cursor: pointer;
-  font-size: inherit;
 }
-.prep-word {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  font-family: inherit;
-  border-bottom: 1px solid var(--border);
-}
-.prep-word:last-child { border-bottom: 0; }
-.prep-match:hover, .prep-word:hover { background: var(--hover); }
-.prep-confirm { cursor: pointer; }
-.prep-confirm input { width: 20px; height: 20px; accent-color: var(--accent); }
 .prep .modal-foot { flex-wrap: wrap; }
 @media (max-width: 640px) {
   .prep-panel.card { padding: 14px; }
-  .prep-pages { gap: 6px; font-size: 13px; }
-  .prep-word { gap: 8px; }
+  .prep-progress { gap: 6px; }
+  .prep-progress .btn { padding-inline: 8px; }
+  .prep-source { display: none; }
 }

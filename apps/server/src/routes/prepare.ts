@@ -7,7 +7,7 @@ import { supportsPositions } from "../prepare/indexBook.js";
 import { connection, confirm, disconnect, PrepError, preview } from "../prepare/requesto.js";
 import { quota } from "../usage/service.js";
 import { eligible, recap } from "../prepare/recaps.js";
-import { locate, passage, positionInput, refresh, savePosition, source, upcoming, windowFor } from "../prepare/session.js";
+import { positionInput, refresh, savePosition, source, upcoming, upcomingInput } from "../prepare/session.js";
 
 export async function prepareRoutes(app: FastifyInstance) {
   app.addHook("preHandler", async (req, reply) => {
@@ -68,22 +68,17 @@ export async function prepareRoutes(app: FastifyInstance) {
       }
       return { indexing: true };
     }
-    const { pages, pdf, sections } = book.index.manifest;
     let remote = null;
     let warning = null;
-    if (book.selection?.position.remote || !book.selection || (req.query as { link?: string }).link === "1") {
-      try {
-        remote = await refresh(userId, book);
-      } catch (error) {
-        if (!(error instanceof PrepError)) throw error;
-        warning = error.message;
-      }
+    try {
+      remote = await refresh(userId, book);
+    } catch (error) {
+      if (!(error instanceof PrepError)) throw error;
+      warning = error.message;
     }
-    const position = book.selection?.position ?? null;
+    const position = book.selection?.position.remote ? book.selection.position : null;
     const stale = !!warning && !!position?.remote;
-    const offset = position && !stale ? windowFor(book.index.manifest, position, 15).from : null;
-    const before = offset !== null && position
-      ? await passage(book.id, Math.max(position.start, offset - 160), offset) : "";
+
     const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
     const language = (s: string) => ({ english: "en", spanish: "es", romanian: "ro" }[s.toLowerCase()] ?? s.toLowerCase());
     const reads = remote?.reads.filter(r => !r.is_audiobook).map(r => ({
@@ -93,37 +88,12 @@ export async function prepareRoutes(app: FastifyInstance) {
         && (!r.translated_by || !book.translator || normalize(r.translated_by) === normalize(book.translator)),
     })).sort((a, b) => Number(b.suggested) - Number(a.suggested));
     return {
-      title: book.title, language: book.language, pdf, pages: pages.length - 1, sections,
+      title: book.title, language: book.language,
       revision: book.selection?.revision ?? book.index.revision, position, warning, stale,
       reads, connectionRevision: remote?.revision, checkedAt: remote?.checkedAt,
-      offset, before, canRecap: !stale && eligible(book) && !!before.trim(),
+      canRecap: !stale && eligible(book),
       quota: await quota(userId),
     };
-  });
-  app.post(base + "/passages", async req => {
-    const book = await source(req.user!.id, bookId(req.params));
-    if (!book.index) throw new PrepError("Indexing is incomplete.");
-    const { pages } = book.index.manifest;
-    const input = positionInput.parse(req.body);
-    const start = input.start ?? pages[input.startPage - 1];
-    const end = input.end ?? pages[input.endPage];
-    const stop = input.confirmed ?? pages[input.page - 1];
-    if (start == null || end == null || stop == null || start >= end || end > pages.at(-1)!) {
-      throw new PrepError("Check the selected pages.");
-    }
-    const offset = Math.min(end, Math.max(start, stop));
-    return {
-      start: await passage(book.id, start, Math.min(end, start + 100)),
-      end: await passage(book.id, Math.max(start, end - 100), end),
-      before: await passage(book.id, Math.max(start, offset - 160), offset),
-      offset,
-    };
-  });
-  app.post(base + "/locate", async req => {
-    const book = await source(req.user!.id, bookId(req.params));
-    if (!book.index) throw new PrepError("Indexing is incomplete.");
-    const { query } = z.object({ query: z.string().trim().min(3).max(250) }).parse(req.body);
-    return locate(book, query);
   });
   app.put(base + "/position", async req => {
     const book = await source(req.user!.id, bookId(req.params));
@@ -133,19 +103,17 @@ export async function prepareRoutes(app: FastifyInstance) {
   app.get(base + "/words", async req => {
     const userId = req.user!.id;
     const book = await source(userId, bookId(req.params));
-    const query = z.object({
-      revision: z.string(), length: z.coerce.number().int().min(1).max(100),
-      view: z.enum(["all", "new", "learning"]), cursor: z.coerce.number().int().nonnegative(),
-    }).parse(req.query);
+    const query = upcomingInput.parse(req.query);
     if (!book.index || book.selection?.revision !== query.revision) throw new PrepError("Progress changed. Refresh.", 409);
     if (!book.selection.position.remote) throw new PrepError("Link a Requesto read to see upcoming words.");
-    return upcoming(userId, book, query.length, query.view, query.cursor);
+    return upcoming(userId, book, query);
   });
   app.post(base + "/recaps", async req => {
     const userId = req.user!.id;
     const { mode, revision } = z.object({ mode: z.enum(["story", "stop"]), revision: z.uuid() }).parse(req.body);
     const book = await source(userId, bookId(req.params));
-    if (book.selection?.position.remote) await refresh(userId, book);
+    if (!book.selection?.position.remote) throw new PrepError("Link a Requesto read to get a recap.");
+    await refresh(userId, book);
     if (!book.index || book.selection?.revision !== revision) throw new PrepError("Progress changed. Refresh.", 409);
     const result = await recap(userId, book, mode);
     const latest = await source(userId, book.id);

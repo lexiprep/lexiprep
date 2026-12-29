@@ -74,7 +74,7 @@ async function fetchReads(token: string) {
     return { ownerId: result.meta.owner.id, displayName: result.meta.owner.display_name, timezone, reads: result.data };
   } catch (error) {
     if (error instanceof PrepError) throw error;
-    throw new PrepError("Requesto is unavailable. Try again or set a manual position.", 502);
+    throw new PrepError("Requesto is unavailable. Try again.", 502);
   }
 }
 

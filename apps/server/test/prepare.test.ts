@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { buildApp } from "../src/app.js";
 import { db, schema } from "../src/db/client.js";
 import { env } from "../src/env.js";
-import { indexBook } from "../src/prepare/indexBook.js";
+import { blockText, indexBook } from "../src/prepare/indexBook.js";
 import { processBook } from "../src/queue/processBook.js";
 import { addBookFile, createBook, setUserWord } from "./helpers/db.js";
 import { makeEpub } from "./helpers/epub.js";
@@ -93,7 +93,7 @@ it("isolates connections and removes linked positions on disconnect", async () =
   const data = (await alice.send(path)).data;
   const position = {
     revision: data.revision, connectionRevision: data.connectionRevision,
-    remote: { bookId: 8, readId: 91 }, startPage: 1, endPage: 1, page: 1, confirmed: null,
+    remote: { bookId: 8, readId: 91 },
   };
   expect((await alice.send(path + "/link")).data.linked).toBe(false);
   expect((await alice.send(path + "/position", position, "PUT")).status).toBe(200);
@@ -113,35 +113,45 @@ it("isolates connections and removes linked positions on disconnect", async () =
 });
 
 it("filters in-window occurrences, clips recaps and meters only successful generations", async () => {
-  const { app, alice, path, text } = await fixture();
-  const [{ start }] = (await alice.send(path + "/locate", { query: "Wolves ran" })).data;
-  const offset = (phrase: string) => start + text.indexOf(phrase) - text.indexOf("Wolves");
-  const end = offset("AFTER");
+  const { app, alice, path } = await fixture();
+  const [block] = await db.select().from(schema.readingBlocks);
+  const text = blockText(block!);
+  const [index] = await db.select().from(schema.readingIndexes);
+  const pages = [0, text.indexOf("Wolves"), text.indexOf("rabbits"), text.indexOf("future"),
+    text.indexOf("AFTER"), index!.manifest.pages.at(-1)!];
+  await db.update(schema.readingIndexes).set({ manifest: { ...index!.manifest, pages } });
+  progress = { ...remote, start_page: 2, end_page: 4, current_page: 2 };
   const pending = await alice.send("/api/requesto/preview", { token });
   await alice.send("/api/requesto/confirm", { id: pending.data.id });
   const initial = (await alice.send(path)).data;
   let revision = initial.revision;
-  async function position(confirmed: number | null) {
-    const res = await alice.send(path + "/position", {
-      startPage: 1, endPage: 1, page: 1, start, end, confirmed, revision, connectionRevision: initial.connectionRevision, remote: { bookId: 8, readId: 91 },
-    }, "PUT");
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  const link = { revision, connectionRevision: initial.connectionRevision, remote: { bookId: 8, readId: 91 } };
+  expect((await alice.send(path + "/position", { ...link, remote: null }, "PUT")).status).toBe(400);
+  expect((await alice.send(path + "/position", link, "PUT")).status).toBe(200);
+  async function position(page: number) {
+    progress = { ...progress, current_page: page, pages_read: page - 2 };
     const data = (await alice.send(path)).data;
     revision = data.revision;
     return data;
   }
   const recap = (mode = "story") => alice.send(path + "/recaps", { revision, mode });
-  expect((await position(null)).canRecap).toBe(false);
+  expect((await position(2)).canRecap).toBe(false);
   expect((await recap()).status).toBe(400);
   expect((await recap("stop")).status).toBe(400);
   expect(calls).toHaveLength(0);
   expect(await db.select().from(schema.featureUsageEvents)).toHaveLength(0);
-  expect((await position(offset("future"))).canRecap).toBe(true);
+  expect((await position(4)).canRecap).toBe(true);
   await setUserWord(alice.userId, "en", "run", "known");
   await setUserWord(alice.userId, "en", "wolf", "learning");
   const words = (await alice.send(path + "/words?revision=" + revision + "&length=15&cursor=0&view=all")).data.words;
   expect(words.map((w: { word: string }) => w.word)).toEqual(["future", "wolf"]);
   expect(words[1].learning).toBe(true);
+  const sorted = (await alice.send(path + "/words?revision=" + revision + "&length=15&cursor=0&view=all&sort=word:desc")).data;
+  expect(sorted.words.map((w: { word: string }) => w.word)).toEqual(["wolf", "future"]);
+  expect(sorted.aiEnabled).toBe(true);
+  expect(sorted.words[0].aiStatus).toBeNull();
+  const filtered = (await alice.send(path + "/words?revision=" + revision + "&length=15&cursor=0&view=learning&search=wol")).data;
+  expect(filtered.words.map((w: { word: string }) => w.word)).toEqual(["wolf"]);
   const concurrent = await Promise.all([recap(), recap()]);
   expect(concurrent.some(r => r.status === 200)).toBe(true);
   expect((await recap()).data.result).toBe("The wolves went after the rabbits.");
@@ -152,22 +162,17 @@ it("filters in-window occurrences, clips recaps and meters only successful gener
   expect((await recap("stop")).status).toBe(502);
   fail = false;
   expect((await recap("stop")).data.quota.remaining).toBe(8);
-  await position(offset("rabbits"));
+  await position(3);
   expect((await recap()).data.quota.remaining).toBe(7);
   await db.insert(schema.featureUsageEvents).values(Array.from({ length: 7 }, () => ({
     userId: alice.userId, slug: "reading-recap" as const,
   })));
   expect((await recap()).data.quota.remaining).toBe(0);
   expect((await recap("stop")).status).toBe(429);
-  await position(null);
+  await position(2);
   expect((await recap()).status).toBe(400);
   expect(calls).toHaveLength(4);
   expect(await db.select().from(schema.featureUsageEvents)).toHaveLength(10);
-  await alice.send(path + "/position", {
-    startPage: 1, endPage: 1, page: 1, confirmed: null, revision, remote: null,
-  }, "PUT");
-  const manual = (await alice.send(path)).data;
-  expect((await alice.send(path + "/words?revision=" + manual.revision + "&length=15&cursor=0&view=all")).status).toBe(400);
   await app.close();
 });
 
@@ -187,16 +192,14 @@ it("does not spend a generation on a fresh selection or a skip-only cursor", asy
   const initial = (await alice.send(path)).data;
   const position = {
     revision: initial.revision, connectionRevision: initial.connectionRevision,
-    remote: { bookId: 8, readId: 91 }, startPage: 47, endPage: 48, page: 47, confirmed: null,
+    remote: { bookId: 8, readId: 91 },
   };
   expect((await alice.send(path + "/position", position, "PUT")).status).toBe(200);
   expect((await alice.send(path)).data.canRecap).toBe(false);
   progress = { ...progress, current_page: 48, skipped_ranges: [{ start_page: 47, end_page: 47 }] };
   const skipped = (await alice.send(path)).data;
   expect(skipped.position.page).toBe(48);
-  expect((await alice.send(path + "/position", {
-    ...position, page: 48, confirmed: pages[47], revision: skipped.revision,
-  }, "PUT")).status).toBe(200);
+
   const after = (await alice.send(path)).data;
   expect(after.canRecap).toBe(false);
   for (const mode of ["story", "stop"]) {
@@ -206,14 +209,10 @@ it("does not spend a generation on a fresh selection or a skip-only cursor", asy
   expect(await db.select().from(schema.featureUsageEvents)).toHaveLength(0);
   expect(await db.select().from(schema.readingRecaps)).toHaveLength(0);
   progress = { ...progress, current_page: 49, pages_read: 1 };
+
   const advanced = (await alice.send(path)).data;
-  const skip = { start_page: 47, end_page: 47, start: pages[46], end: pages[47] };
-  expect((await alice.send(path + "/position", {
-    ...position, page: 49, confirmed: end, revision: advanced.revision, confirmedSkips: [skip],
-  }, "PUT")).status).toBe(200);
-  const confirmed = (await alice.send(path)).data;
-  expect(confirmed.canRecap).toBe(true);
-  expect((await alice.send(path + "/recaps", { mode: "story", revision: confirmed.revision })).status).toBe(200);
+  expect(advanced.canRecap).toBe(true);
+  expect((await alice.send(path + "/recaps", { mode: "story", revision: advanced.revision })).status).toBe(200);
   expect(calls).toHaveLength(1);
   expect(calls[0]).not.toContain("ran.");
   await app.close();
@@ -229,7 +228,7 @@ it("limits reminders and reuses only safe story blocks across advances, rewinds 
   await db.update(schema.readingBlocks).set({ content: gzipSync(lines.join("")), end: pages.at(-1)! });
   const pending = await alice.send("/api/requesto/preview", { token });
   await alice.send("/api/requesto/confirm", { id: pending.data.id });
-  async function move(page: number, confirmed = pages[page - 1]!, skipped = false) {
+  async function move(page: number, skipped = false) {
     progress = {
       ...remote, start_page: 10, end_page: 150, current_page: page, pages_read: page - 10,
       skipped_ranges: skipped ? [{ start_page: 10, end_page: 10 }] : [],
@@ -237,7 +236,6 @@ it("limits reminders and reuses only safe story blocks across advances, rewinds 
     const { revision, connectionRevision } = (await alice.send(path)).data;
     const saved = await alice.send(path + "/position", {
       revision, connectionRevision, remote: { bookId: 8, readId: 91 },
-      startPage: 10, endPage: 150, page, confirmed,
     }, "PUT");
     expect(saved.status).toBe(200);
     calls = [];
@@ -264,13 +262,13 @@ it("limits reminders and reuses only safe story blocks across advances, rewinds 
   expect(calls).toHaveLength(2);
   expect(calls[0]).toContain("Marker90 ");
   expect(calls[1]).toContain("Marker140 ");
-  await move(23, pages[22]! + 8);
+  await move(23);
   await generate();
   expect(calls).toHaveLength(1);
   expect(calls[0]).toContain("Marker22 ");
   expect(calls[0]).not.toMatch(/Marker23 |Marker24 /);
-  expect(calls[0]).toContain("Marker23");
-  await move(140, pages[139]!, true);
+  expect(calls[0]).not.toContain("Marker23");
+  await move(140, true);
   expect(await generate()).toContain("Marker11 ");
   expect(calls).toHaveLength(2);
   expect(calls.join("")).not.toContain("Marker10 ");

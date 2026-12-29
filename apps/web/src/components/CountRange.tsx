@@ -17,12 +17,15 @@ function summary(min: string, max: string): string {
 export function CountRange({
   min,
   max,
+  session = false,
   onChange,
 }: {
   min: string;
   max: string;
+  session?: boolean;
   onChange: (next: { min: string; max: string }) => void;
 }) {
+  const scope = session ? "in this session" : "across all your books";
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ min, max });
   // The applied values are the source of truth (they persist); re-sync when they change
@@ -54,7 +57,7 @@ export function CountRange({
         className="btn ghost slim count-range-btn"
         aria-expanded={open}
         aria-haspopup="true"
-        title="Filter by how often the word occurs across all your books"
+        title={"Filter by how often the word occurs " + scope}
         onClick={() => setOpen((o) => !o)}
       >
         {summary(min, max)}
@@ -72,7 +75,7 @@ export function CountRange({
               if (e.key === "Escape") setOpen(false);
             }}
           >
-            <p className="muted small">Occurrences across all your books</p>
+            <p className="muted small">Occurrences {scope}</p>
             <div className="count-range-inputs">
               <label className="ctl">
                 Min

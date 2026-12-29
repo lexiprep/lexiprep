@@ -8,20 +8,22 @@ import { chatJson } from "../ai/openrouter.js";
 import { env } from "../env.js";
 import { quota } from "../usage/service.js";
 import { PrepError } from "./requesto.js";
-import { passage, type Source } from "./session.js";
+import { passage, windowFor, type Source } from "./session.js";
 
 const slug = "reading-recap";
 type Mode = "story" | "stop";
 
+function recapWindow(book: Source) {
+  const position = book.selection?.position;
+  if (!book.index || !position?.remote || position.gaps) return null;
+  if (!position.pagesRead) return null;
+  const { from: end, excluded } = windowFor(book.index.manifest, position, 1);
+  if (end <= position.start) return null;
+  return { end, excluded: excluded.sort((a, b) => a[0] - b[0]) };
+}
+
 export function eligible(book: Source) {
-  const p = book.selection?.position;
-  if (!book.index || !p || p.confirmed === null || p.confirmed <= p.start || p.gaps) return false;
-  if (p.pagesRead === 0 && p.page !== p.startPage) return false;
-  // PDF boundaries are exact. An EPUB skip before the cutoff can overlap
-  // adjacent prose, so require explicit boundaries for estimated skips.
-  if (book.index.manifest.pdf) return true;
-  return !p.skip.some(s => (s.start == null || s.end == null) &&
-    (s.start_page <= p.page || book.index!.manifest.pages[s.start_page - 1]! < p.confirmed!));
+  return recapWindow(book) !== null;
 }
 
 type Purpose = Mode | "notes";
@@ -89,21 +91,15 @@ function hash(value: unknown) {
 async function context(userId: string, book: Source, mode: Mode) {
   const position = book.selection!.position;
   const { pages } = book.index!.manifest;
-  const end = position.confirmed!;
-  // Page numbers size the window. Only the confirmed offset caps readable text.
-  let page = position.page;
-  while (page > 1 && pages[page - 1]! > end) page--;
-  const recentPage = Math.max(position.startPage, page - 50);
+  const { end, excluded } = recapWindow(book)!;
+  const recentPage = Math.max(position.startPage, position.page - 50);
   const recentStart = recentPage === position.startPage ? position.start : Math.max(position.start, pages[recentPage - 1]!);
   const scope = [userId, book.id, book.index!.revision, position.remote, position.start,
     env.OPENROUTER_DEFINITION_MODEL, book.language, "3"];
-  const skips = [...position.skip].sort((a, b) => a.start_page - b.start_page);
 
   async function read(start: number, limit: number) {
     const spans: [number, number][] = [];
-    for (const skip of skips) {
-      const from = skip.start ?? pages[skip.start_page - 1]!;
-      const to = skip.end ?? pages[skip.end_page]!;
+    for (const [from, to] of excluded) {
       if (from >= limit || to <= start) continue;
       if (from > start) spans.push([start, from]);
       start = to;
@@ -151,7 +147,7 @@ async function storySoFar(bookId: string, language: string, { earlier, recent }:
 }
 
 export async function recap(userId: string, book: Source, mode: Mode) {
-  if (!eligible(book)) throw new PrepError("Confirm a continuous passage before requesting a recap.");
+  if (!eligible(book)) throw new PrepError("No continuous reading progress is available for a recap.");
   const selection = book.selection!;
   const input = await context(userId, book, mode);
   const { key } = input;
