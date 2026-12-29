@@ -63,7 +63,11 @@ export function FilterSheet({
       >
         Filters
       </button>
-      {applied.length > 0 && <p className="filter-applied">{applied.join(" · ")}</p>}
+      {applied.length > 0 && <p className="filter-applied">
+          {applied.map((label, index) => (
+            <span key={index}>{index > 0 && " · "}<span>{label}</span></span>
+          ))}
+        </p>}
       {open && (
         <ModalOverlay onClose={() => setOpen(false)} className="filter-modal">
           <div className="modal-body">

@@ -14,7 +14,7 @@ import {
   customType,
   jsonb,
 } from "drizzle-orm/pg-core";
-import { user } from "./auth-schema.js";
+import { session, user } from "./auth-schema.js";
 
 // Re-export Better Auth tables so the whole schema is reachable from one module.
 export * from "./auth-schema.js";
@@ -708,3 +708,84 @@ export const adaptationWords = pgTable(
 export type BookAdaptation = typeof bookAdaptations.$inferSelect;
 export type AdaptationSection = typeof adaptationSections.$inferSelect;
 export type AdaptationChunk = typeof adaptationChunks.$inferSelect;
+
+export const requestoConnections = pgTable("requesto_connections", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  id: uuid("id").notNull().unique().defaultRandom(),
+  revision: uuid("revision").notNull().defaultRandom(),
+  ownerId: integer("owner_id").notNull().unique(),
+  displayName: text("display_name"),
+  timezone: text("timezone").notNull(),
+  encrypted: bytea("encrypted").notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const requestoPending = pgTable("requesto_pending", {
+  id: uuid("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull().references(() => session.id, { onDelete: "cascade" }),
+  previous: uuid("previous"),
+  ownerId: integer("owner_id").notNull(),
+  displayName: text("display_name"),
+  timezone: text("timezone").notNull(),
+  encrypted: bytea("encrypted").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export interface ReadingManifest {
+  pages: number[];
+  sections: { title: string; page: number; offset: number }[];
+  forms: { word: string; lemma: string; level: string | null }[];
+  pdf: boolean;
+}
+
+export const readingIndexes = pgTable("reading_indexes", {
+  bookId: uuid("book_id").primaryKey().references(() => books.id, { onDelete: "cascade" }),
+  revision: text("revision").notNull(),
+  manifest: jsonb("manifest").$type<ReadingManifest>().notNull(),
+});
+
+export const readingBlocks = pgTable("reading_blocks", {
+  bookId: uuid("book_id").notNull().references(() => readingIndexes.bookId, { onDelete: "cascade" }),
+  start: integer("start_offset").notNull(),
+  end: integer("end_offset").notNull(),
+  content: bytea("content").notNull(),
+  tokens: bytea("tokens").notNull(),
+}, t => [unique().on(t.bookId, t.start)]);
+
+export interface ReadingPosition {
+  startPage: number;
+  endPage: number;
+  page: number;
+  start: number;
+  end: number;
+  confirmed: number | null;
+  skip: { start_page: number; end_page: number; start?: number; end?: number }[];
+  pagesRead: number | null;
+  gaps: boolean;
+  remote: { bookId: number; readId: number; title: string } | null;
+}
+
+export const readingSelections = pgTable("reading_selections", {
+  bookId: uuid("book_id").primaryKey().references(() => readingIndexes.bookId, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id").references(() => requestoConnections.id, { onDelete: "cascade" }),
+  revision: uuid("revision").notNull().defaultRandom(),
+  position: jsonb("position").$type<ReadingPosition>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const readingRecapBlocks = pgTable("reading_recap_blocks", {
+  key: text("key").primaryKey(),
+  bookId: uuid("book_id").notNull().references(() => readingSelections.bookId, { onDelete: "cascade" }),
+  excerpts: jsonb("excerpts").$type<string[]>().notNull(),
+}, t => [index("reading_recap_blocks_book_idx").on(t.bookId)]);
+
+export const readingRecaps = pgTable("reading_recaps", {
+  key: text("key").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  bookId: uuid("book_id").notNull().references(() => readingSelections.bookId, { onDelete: "cascade" }),
+  eventId: uuid("event_id").notNull(),
+  mode: text("mode").notNull(),
+  result: text("result"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

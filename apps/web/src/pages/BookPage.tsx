@@ -19,6 +19,7 @@ import {
   bookCoverUrl,
   getBook,
   getBookWords,
+  request,
   reviewBatch,
   setWordStatus,
   type BookWordRow,
@@ -99,6 +100,16 @@ export function BookPage() {
   const [coverFailed, setCoverFailed] = useState(false);
   const cover = book && !coverFailed ? bookCoverUrl(book) : null;
   const ready = book?.status === "ready";
+  const preparePath = "/books/" + id + "/prepare";
+  const link = useQuery({
+    queryKey: ["prepare", preparePath, "link"],
+    queryFn: () => request<{ linked: boolean }>("/api" + preparePath + "/link"),
+    enabled: ready,
+    retry: false,
+    gcTime: 0,
+  });
+
+  const linked = link.data?.linked && !link.isError;
 
   const sortParam =
     sorting.map((s) => `${s.id}:${s.desc ? "desc" : "asc"}`).join(",") || undefined;
@@ -313,11 +324,15 @@ export function BookPage() {
 
   return (
     <section>
-      <div className="page-head">
+      <div className="page-head book-actions">
         <Link to="/" className="linkbtn">
           ← Books
         </Link>
         <span className="grow" />
+        {ready && <Link to={linked ? preparePath : preparePath + "?link=1"} className="btn primary slim">
+          {linked ? "Upcoming vocabulary" : "Link Requesto"}
+        </Link>}
+        {ready && <Link to={`/books/${id}/recaps`} className="btn slim">Recaps</Link>}
         {ready && book && ["en", "es", "ro"].includes(book.language.slice(0, 2).toLowerCase()) && (
           <Link to={`/books/${id}/reading`} className="btn ghost slim">
             Adapted

@@ -43,8 +43,10 @@ services:
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:5173}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
       # OpenRouter (AI contextual definitions). Optional — empty disables the feature.
+      REQUESTO_ORIGIN: ${REQUESTO_ORIGIN:-https://requesto-api.valeriugutu.com}
+      REQUESTO_ENCRYPTION_KEY: ${REQUESTO_ENCRYPTION_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_DEFINITION_MODEL: ${OPENROUTER_DEFINITION_MODEL:-google/gemini-3.1-flash-lite}
+      OPENROUTER_DEFINITION_MODEL: ${OPENROUTER_DEFINITION_MODEL:-google/gemini-3.5-flash-lite}
       # Book files live in R2 (spec 14) — the same account, key and bucket the backup
       # sidecar uses, under their own prefix. With the keys unset they stay in Postgres.
       R2_ENDPOINT: ${BACKUP_R2_ENDPOINT:-}

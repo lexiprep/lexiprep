@@ -50,6 +50,20 @@
       "when": 1783296000003,
       "tag": "0006_seed_ai_synonyms_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1783296000004,
+      "tag": "0007_reading_recaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1783296000005,
+      "tag": "0008_recap_limit",
+      "breakpoints": true
     }
   ]
 }

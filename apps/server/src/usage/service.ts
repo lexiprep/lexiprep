@@ -1,6 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { featureLimits, featureUsageEvents, type UsageWindow } from "../db/schema.js";
+
 import type { PaidFeatureSlug } from "./features.js";
 
 /**
@@ -100,8 +101,12 @@ function toWindowUsage(
 export async function peek(
   userId: string,
   slug: PaidFeatureSlug,
-  database: typeof db = db,
+  database: Exec = db,
 ): Promise<UsageResult> {
+  if (slug === "reading-recap") {
+    const { max, used, remaining, reset } = await quota(userId, database);
+    return { allowed: remaining > 0, windows: [{ window: "day", used, max, remaining, resetAt: reset }] };
+  }
   const limits = await loadLimits(slug, database);
   if (limits.length === 0) return { allowed: true, windows: [] };
   const windows: WindowUsage[] = [];
@@ -131,9 +136,18 @@ export async function consume(
 ): Promise<UsageResult> {
   return database.transaction(async (tx) => {
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`${userId}:${slug}`}, 0))`,
+      sql`select pg_advisory_xact_lock(hashtextextended(${slug === "reading-recap" ? userId : `${userId}:${slug}`}, 0))`,
     );
 
+    if (slug === "reading-recap") {
+      const result = await peek(userId, slug, tx);
+      if (!result.allowed) return result;
+      const [event] = await tx.insert(featureUsageEvents).values({ userId, slug }).returning();
+      const window = result.windows[0]!;
+      window.used++;
+      window.remaining--;
+      return { ...result, eventId: event!.id };
+    }
     const limits = await loadLimits(slug, tx);
     if (limits.length === 0) {
       // Unconfigured = unlimited, but still record the use (audit/billing ledger).
@@ -173,4 +187,29 @@ export async function consume(
  */
 export async function refund(eventId: string, database: typeof db = db): Promise<void> {
   await database.delete(featureUsageEvents).where(eq(featureUsageEvents.id, eventId));
+}
+
+/** A local calendar day can be shorter or longer than 24 hours. */
+export async function quota(userId: string, exec: Exec = db) {
+  const [settings] = await exec.select({
+    zone: sql<string>`coalesce((select timezone from user_settings where user_id = ${userId}),
+      (select timezone from requesto_connections where user_id = ${userId}), 'UTC')`,
+  }).from(sql`(select 1) as account`);
+  const timezone = settings!.zone;
+  const midnight = sql`date_trunc('day', now() at time zone ${timezone})`;
+  const start = sql`(${midnight} at time zone ${timezone})`;
+  const end = sql`((${midnight} + interval '1 day') at time zone ${timezone})`;
+  const [row] = await exec.select({
+    used: sql<number>`count(*)::int`,
+    reset: sql<string>`${end}`,
+  }).from(featureUsageEvents).where(and(
+    eq(featureUsageEvents.userId, userId), eq(featureUsageEvents.slug, "reading-recap"),
+    gte(featureUsageEvents.createdAt, start), sql`${featureUsageEvents.createdAt} < ${end}`,
+  ));
+  const [policy] = await exec.select({ max: featureLimits.maxCount }).from(featureLimits).where(and(
+    eq(featureLimits.slug, "reading-recap"), eq(featureLimits.window, "day"),
+  ));
+  const max = policy?.max ?? 10;
+  const used = row!.used;
+  return { max, used, remaining: Math.max(0, max - used), reset: new Date(row!.reset).toISOString(), timezone };
 }

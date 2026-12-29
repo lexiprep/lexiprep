@@ -11,6 +11,7 @@ export const PAID_FEATURES = [
   "ai-word-definition-general",
   "ai-word-synonyms",
   "book-adaptation",
+  "reading-recap",
 ] as const;
 
 export type PaidFeatureSlug = (typeof PAID_FEATURES)[number];
@@ -29,6 +30,11 @@ export interface FeatureMeta {
 }
 
 export const FEATURE_META: Record<PaidFeatureSlug, FeatureMeta> = {
+  "reading-recap": {
+    label: "Reading recaps",
+    description: "Ten recaps per local calendar day across all books.",
+    enforced: true,
+  },
   "ai-word-definition-from-context": {
     label: "AI contextual definition",
     description: "Explains a word using the sentence it appears in.",

@@ -5,7 +5,7 @@ import { ROMANIAN_STOPWORDS } from "../stopwords/romanian.js";
 import { SPANISH_STOPWORDS } from "../stopwords/spanish.js";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../db/client.js";
-import { books, bookWords } from "../db/schema.js";
+import { books, bookWords, readingIndexes } from "../db/schema.js";
 import { loadBookFile } from "../storage/bookFiles.js";
 import { extractAndSaveCover } from "../storage/bookCovers.js";
 
@@ -143,6 +143,7 @@ export async function processBook(
       }));
 
     await db.transaction(async (tx) => {
+      await tx.delete(readingIndexes).where(eq(readingIndexes.bookId, bookId));
       await tx.delete(bookWords).where(eq(bookWords.bookId, bookId));
       for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
         await tx.insert(bookWords).values(rows.slice(i, i + INSERT_CHUNK));

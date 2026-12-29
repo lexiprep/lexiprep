@@ -13,6 +13,8 @@ import { DictionaryPage } from "./pages/DictionaryPage";
 import { ReadingPage } from "./pages/ReadingPage";
 import { LearningPage } from "./pages/LearningPage";
 import { ReviewPage } from "./pages/ReviewPage";
+import { PreparePage } from "./pages/PreparePage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { StatsPage } from "./pages/StatsPage";
 
 export function App() {
@@ -33,6 +35,9 @@ export function App() {
           <Route path="/learning" element={<LearningPage />} />
           <Route path="/lookups" element={<LookupsPage />} />
           <Route path="/review" element={<ReviewPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/books/:id/prepare" element={<PreparePage />} />
+          <Route path="/books/:id/recaps" element={<PreparePage recaps />} />
           <Route path="/stats" element={<StatsPage />} />
           {/* Static, so it wins over /books/:id — "all" is never a book id. */}
           <Route path="/books/all" element={<AllBooksPage />} />

@@ -20,6 +20,7 @@ const LINKS: { to: string; label: string; end?: boolean }[] = [
   { to: "/lookups", label: "Lookups" },
   { to: "/review", label: "Review" },
   { to: "/stats", label: "Stats" },
+  { to: "/settings", label: "Settings" },
 ];
 
 export function Layout() {

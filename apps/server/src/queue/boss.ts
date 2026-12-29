@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { sql } from "drizzle-orm";
 import { env } from "../env.js";
 import { db } from "../db/client.js";
+import { indexBook } from "../prepare/indexBook.js";
 import { processBook } from "./processBook.js";
 import { processAiDefinition, type AiDefinitionJob } from "./processAiDefinition.js";
 import {
@@ -15,6 +16,8 @@ import { chatJson } from "../ai/openrouter.js";
 import { requestAiSynonyms } from "../ai/synonymService.js";
 import type { SynonymsRequest } from "./processAiDefinition.js";
 
+/** On-demand backfill of original text and vocabulary positions. */
+export const READING_INDEX_QUEUE = "reading-index";
 /** The queue that runs ebook parsing + enrichment off the request path. */
 export const PROCESS_BOOK_QUEUE = "process-book";
 
@@ -54,6 +57,10 @@ export async function startQueue(logger: FastifyBaseLogger): Promise<void> {
   boss = new PgBoss(env.DATABASE_URL);
   boss.on("error", (err: unknown) => logger.error({ err }, "pg-boss error"));
   await boss.start();
+  await boss.createQueue(READING_INDEX_QUEUE, { policy: "exclusive" });
+  await boss.work<ProcessBookJob>(READING_INDEX_QUEUE, async jobs => {
+    for (const job of jobs) await indexBook(job.data.bookId);
+  });
   await boss.createQueue(PROCESS_BOOK_QUEUE);
   await boss.work<ProcessBookJob>(PROCESS_BOOK_QUEUE, async (jobs) => {
     for (const job of jobs) {
@@ -109,6 +116,7 @@ export async function startQueue(logger: FastifyBaseLogger): Promise<void> {
   // Prune usage events older than the largest window (`month`) + margin, daily.
   await boss.createQueue(PRUNE_USAGE_QUEUE);
   await boss.work(PRUNE_USAGE_QUEUE, async () => {
+    await db.execute(sql`delete from requesto_pending where expires_at < now()`);
     await db.execute(
       sql`delete from feature_usage_events where created_at < now() - interval '40 days'`,
     );

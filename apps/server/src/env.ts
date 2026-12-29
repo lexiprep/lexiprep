@@ -12,11 +12,13 @@ const schema = z.object({
     .min(32)
     .default("dev-only-insecure-secret-change-me-0123456789"),
   BETTER_AUTH_URL: z.string().default("http://localhost:3000"),
+  REQUESTO_ORIGIN: z.url().default("https://requesto-api.valeriugutu.com"),
+  REQUESTO_ENCRYPTION_KEY: z.string().optional(),
   WEB_ORIGIN: z.string().default("http://localhost:5173"),
   // OpenRouter (AI contextual definitions). Optional: unset or "" disables the feature
   // (docker-compose `${VAR:-}` passes an empty string, so check truthiness, not presence).
   OPENROUTER_API_KEY: z.string().optional(),
-  OPENROUTER_DEFINITION_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
+  OPENROUTER_DEFINITION_MODEL: z.string().default("google/gemini-3.5-flash-lite"),
   OPENROUTER_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   /**
    * Bound on the Free Dictionary fallback (dictionaryapi.dev). It sits inline in the

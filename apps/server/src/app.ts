@@ -12,6 +12,7 @@ import { wordRoutes } from "./routes/words.js";
 import { reviewRoutes } from "./routes/review.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { usageRoutes } from "./routes/usage.js";
+import { prepareRoutes } from "./routes/prepare.js";
 import { adaptationRoutes } from "./routes/adaptation.js";
 
 export interface BuildAppOptions {
@@ -37,5 +38,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(usageRoutes, { prefix: "/api" });
   await app.register(adaptationRoutes, { prefix: "/api" });
 
+  await app.register(prepareRoutes, { prefix: "/api" });
   return app;
 }
