@@ -33,40 +33,12 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Install core 0.11.0 and deploy reading tools
+      - name: Run make deploy on the server
         env:
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/srv/lexiprep' }}
         run: |
           ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            "cd '$DEPLOY_PATH' && bash -se" <<'REMOTE'
-          set -o pipefail
-          {
-          test -f .env
-          git pull --ff-only
-          git merge-base --is-ancestor 45aac628bad60adbefbe781be68e6bd2d3b1919e HEAD
-          if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?REQUESTO_ENCRYPTION_KEY[[:space:]]*=' .env; then
-            umask 077
-            key=$(openssl rand -hex 32)
-            printf '\nREQUESTO_ENCRYPTION_KEY=%s\n' "$key" >> .env
-            unset key
-          fi
-          echo "Checking installed core and Requesto configuration"
-          docker compose -f docker-compose.prod.yml run --rm --no-deps server node -e '
-            if (!/^[a-f0-9]{64}$/i.test(process.env.REQUESTO_ENCRYPTION_KEY || "")) throw Error("Invalid Requesto key");
-            import("@lexiprep/core").then(core => {
-              if (!core.readEpubSpine || !core.cleanWithOffsets || !core.tokenizeWithSpans) throw Error("Missing core APIs");
-            });
-          '
-          make deploy
-          docker compose -f docker-compose.prod.yml exec -T server node -e '
-            if (!/^[a-f0-9]{64}$/i.test(process.env.REQUESTO_ENCRYPTION_KEY || "")) throw Error("Missing Requesto key");
-            fetch("http://localhost:3000/api/requesto").then(r => {
-              if (r.status !== 401) throw Error("Unexpected Requesto route status " + r.status);
-              console.log("Requesto route ready");
-            });
-          '
-          } </dev/null
-          REMOTE
+            "set -e; cd '$DEPLOY_PATH' && make deploy"
 
       - name: Health check
         env:
