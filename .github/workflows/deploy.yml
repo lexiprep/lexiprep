@@ -40,6 +40,7 @@ jobs:
           ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
             "cd '$DEPLOY_PATH' && bash -se" <<'REMOTE'
           set -o pipefail
+          {
           test -f .env
           git pull --ff-only
           git merge-base --is-ancestor 45aac628bad60adbefbe781be68e6bd2d3b1919e HEAD
@@ -49,7 +50,7 @@ jobs:
             printf '\nREQUESTO_ENCRYPTION_KEY=%s\n' "$key" >> .env
             unset key
           fi
-          make install
+          echo "Checking installed core and Requesto configuration"
           docker compose -f docker-compose.prod.yml run --rm --no-deps server node -e '
             if (!/^[a-f0-9]{64}$/i.test(process.env.REQUESTO_ENCRYPTION_KEY || "")) throw Error("Invalid Requesto key");
             import("@lexiprep/core").then(core => {
@@ -64,6 +65,7 @@ jobs:
               console.log("Requesto route ready");
             });
           '
+          } </dev/null
           REMOTE
 
       - name: Health check
