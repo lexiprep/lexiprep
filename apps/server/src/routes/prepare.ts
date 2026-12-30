@@ -6,7 +6,7 @@ import { getBoss, READING_INDEX_QUEUE } from "../queue/boss.js";
 import { supportsPositions } from "../prepare/indexBook.js";
 import { connection, confirm, disconnect, PrepError, preview } from "../prepare/requesto.js";
 import { quota } from "../usage/service.js";
-import { eligible, recap } from "../prepare/recaps.js";
+import { eligible, latestRecap, recap } from "../prepare/recaps.js";
 import { positionInput, refresh, savePosition, source, upcoming, upcomingInput } from "../prepare/session.js";
 
 export async function prepareRoutes(app: FastifyInstance) {
@@ -87,11 +87,14 @@ export async function prepareRoutes(app: FastifyInstance) {
         && (!r.author || !book.author || normalize(r.author) === normalize(book.author))
         && (!r.translated_by || !book.translator || normalize(r.translated_by) === normalize(book.translator)),
     })).sort((a, b) => Number(b.suggested) - Number(a.suggested));
+    const canRecap = !stale && eligible(book);
+    const showRecap = (req.query as { recaps?: string }).recaps === "1";
     return {
       title: book.title, language: book.language,
       revision: book.selection?.revision ?? book.index.revision, position, warning, stale,
       reads, connectionRevision: remote?.revision, checkedAt: remote?.checkedAt,
-      canRecap: !stale && eligible(book),
+      canRecap,
+      latestRecap: showRecap && canRecap ? await latestRecap(userId, book) : null,
       quota: await quota(userId),
     };
   });

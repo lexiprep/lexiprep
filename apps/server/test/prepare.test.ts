@@ -162,7 +162,11 @@ it("filters in-window occurrences, clips recaps and meters only successful gener
   expect((await recap("stop")).status).toBe(502);
   fail = false;
   expect((await recap("stop")).data.quota.remaining).toBe(8);
+  const cached = (await alice.send(path + "?recaps=1")).data;
+  expect(cached.latestRecap).toEqual({ mode: "stop", result: "The wolves went after the rabbits." });
+  expect(cached.quota.remaining).toBe(8);
   await position(3);
+  expect((await alice.send(path + "?recaps=1")).data.latestRecap).toBeNull();
   expect((await recap()).data.quota.remaining).toBe(7);
   await db.insert(schema.featureUsageEvents).values(Array.from({ length: 7 }, () => ({
     userId: alice.userId, slug: "reading-recap" as const,

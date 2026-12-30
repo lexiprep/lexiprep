@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { splitSentences } from "@lexiprep/core";
 import { z } from "zod";
 import { db } from "../db/client.js";
@@ -144,6 +144,27 @@ async function storySoFar(bookId: string, language: string, { earlier, recent }:
   }
   lines.push(...passages(recent.text));
   return story(lines, language, "story");
+}
+
+export async function latestRecap(userId: string, book: Source) {
+  const scope = and(
+    eq(readingRecaps.userId, userId),
+    eq(readingRecaps.bookId, book.id),
+    isNotNull(readingRecaps.result),
+  );
+  const formats = await db.selectDistinct({ mode: readingRecaps.mode })
+    .from(readingRecaps).where(scope);
+  const keys: string[] = [];
+  for (const { mode } of formats) {
+    if (mode === "story" || mode === "stop") {
+      keys.push((await context(userId, book, mode)).key);
+    }
+  }
+  if (!keys.length) return null;
+  const [match] = await db.select({ mode: readingRecaps.mode, result: readingRecaps.result })
+    .from(readingRecaps).where(and(scope, inArray(readingRecaps.key, keys)))
+    .orderBy(desc(readingRecaps.createdAt)).limit(1);
+  return match ?? null;
 }
 
 export async function recap(userId: string, book: Source, mode: Mode) {

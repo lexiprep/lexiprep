@@ -1940,14 +1940,6 @@ kbd {
    scrolling card between them. See components/CardMode.tsx for why it doesn't
    use <ModalOverlay>. */
 
-/* Entry point above the words table. */
-.cards-cta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 12px;
-}
-
 .cm-root {
   position: fixed;
   inset: 0;
@@ -2195,15 +2187,6 @@ kbd {
 }
 
 @media (max-width: 640px) {
-  .cards-cta {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    text-align: center;
-  }
-  .cards-cta .btn {
-    padding: 12px 14px;
-  }
   /* No keyboard to hint at. */
   .cm-key {
     display: none;
@@ -2514,7 +2497,59 @@ table.words.lookups th.col-last {
 }
 
 /* Reading preparation */
-.book-actions { flex-wrap: wrap; }
+.book-menu {
+  max-width: 600px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.book-menu .book-sub {
+  gap: 4px 14px;
+}
+.book-menu .book-sub > span + span {
+  margin-left: 0;
+}
+.book-menu .book-sub > span + span::before {
+  content: none;
+}
+.book-menu nav {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.book-menu nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 10px 16px;
+  text-decoration: none;
+  color: var(--text);
+  font-weight: 550;
+}
+.book-menu nav a + a {
+  border-top: 1px solid var(--border);
+}
+.book-menu nav a::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+  transform: rotate(45deg);
+}
+.book-menu nav a:hover,
+.book-menu nav a:focus-visible {
+  color: var(--accent);
+}
+.book-review-head .linkbtn {
+  flex: none;
+}
+.book-review-head h2 {
+  font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .recap-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

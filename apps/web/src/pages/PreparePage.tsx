@@ -42,6 +42,7 @@ interface Prep {
   warning: string | null;
   stale: boolean;
   canRecap: boolean;
+  latestRecap?: { mode: "stop" | "story"; result: string } | null;
   quota: { max: number; remaining: number; reset: string; timezone: string };
 }
 
@@ -270,13 +271,13 @@ function Session({ path, data, recaps, onEdit, onRefresh }: {
   onEdit: () => void;
   onRefresh: () => void;
 }) {
-  const [result, setResult] = useState("");
+  const [result, setResult] = useState(data.latestRecap?.result ?? "");
   const [error, setError] = useState("");
   const [quota, setQuota] = useState(data.quota);
   const [busy, setBusy] = useState(false);
   const position = data.position!;
   const finished = position.page > position.endPage;
-  const [mode, setMode] = useState<"stop" | "story">("stop");
+  const [mode, setMode] = useState<"stop" | "story">(data.latestRecap?.mode ?? "stop");
   const title = mode === "stop" ? "Quick reminder" : "Story so far";
   async function generate(mode: "stop" | "story") {
     setMode(mode);
@@ -334,9 +335,9 @@ export function PreparePage({ recaps = false }: { recaps?: boolean }) {
   const [editing, setEditing] = useState(params.get("link") === "1");
   const [retry, setRetry] = useState(false);
   const query = useQuery({
-    queryKey: ["prepare", path, retry],
+    queryKey: ["prepare", path, retry, recaps],
     queryFn: async () => {
-      const result = await request<Prep>(path + "?retry=" + Number(retry));
+      const result = await request<Prep>(path + "?retry=" + Number(retry) + "&recaps=" + Number(recaps));
       if (retry) setRetry(false);
       return result;
     },
@@ -363,13 +364,13 @@ export function PreparePage({ recaps = false }: { recaps?: boolean }) {
         data.indexing ? <p>Indexing reading order…</p> : <>
           {data.warning && <p className="error">{data.warning}</p>}
           {editing || !data.position || data.stale
-            ? <BookPicker path={path} data={data} key={data.revision}
+            ? <BookPicker path={path} data={data} key={data.revision + ":" + recaps}
               onCancel={() => setEditing(false)}
               onSave={() => {
                 setEditing(false);
                 void query.refetch();
               }} />
-            : <Session recaps={recaps} path={path} data={data} key={data.revision} onEdit={() => setEditing(true)}
+            : <Session recaps={recaps} path={path} data={data} key={data.revision + ":" + recaps} onEdit={() => setEditing(true)}
               onRefresh={() => void query.refetch()} />}
         </>}
     </div>

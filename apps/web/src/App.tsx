@@ -6,6 +6,7 @@ import { Layout } from "./components/Layout";
 import { LookupsPage } from "./pages/LookupsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { BooksPage } from "./pages/BooksPage";
+import { BookMenuPage } from "./pages/BookMenuPage";
 import { BookPage } from "./pages/BookPage";
 import { AllBooksPage } from "./pages/AllBooksPage";
 import { BookSettingsPage } from "./pages/BookSettingsPage";
@@ -41,7 +42,9 @@ export function App() {
           <Route path="/stats" element={<StatsPage />} />
           {/* Static, so it wins over /books/:id — "all" is never a book id. */}
           <Route path="/books/all" element={<AllBooksPage />} />
-          <Route path="/books/:id" element={<BookPage />} />
+          <Route path="/books/:id" element={<BookMenuPage />} />
+          <Route path="/books/:id/vocabulary" element={<BookPage />} />
+          <Route path="/books/:id/cards" element={<BookPage cardMode />} />
           <Route path="/books/:id/settings" element={<BookSettingsPage />} />
           <Route path="/books/:id/reading" element={<ReadingPage />} />
         </Route>

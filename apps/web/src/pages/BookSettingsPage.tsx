@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteBook, getBook, reprocessBook, updateBook } from "../lib/api";
+import { deleteBook, finishBook, getBook, reprocessBook, updateBook } from "../lib/api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export function BookSettingsPage() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [confirm, setConfirm] = useState<"reprocess" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"finish" | "reprocess" | "delete" | null>(null);
 
   // Shares the ["book", id] cache with BookPage.
   const bookQ = useQuery({ queryKey: ["book", id], queryFn: () => getBook(id) });
@@ -37,6 +37,16 @@ export function BookSettingsPage() {
       qc.setQueryData(["book", id], updated);
       qc.invalidateQueries({ queryKey: ["books"] });
       setEditing(false);
+    },
+  });
+
+  const finish = useMutation({
+    mutationFn: () => finishBook(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["book", id] });
+      qc.invalidateQueries({ queryKey: ["books"] });
+      qc.invalidateQueries({ queryKey: ["words", id] });
+      setConfirm(null);
     },
   });
 
@@ -153,6 +163,17 @@ export function BookSettingsPage() {
             )}
           </div>
 
+          {book.status === "ready" && (
+            <div className="card settings-card">
+              <h3>Finish book</h3>
+              <p className="muted">Mark all remaining untriaged words as known.</p>
+              <button className="btn danger" onClick={() => setConfirm("finish")}>
+                Finish book
+              </button>
+              {finish.isError && <p className="error small">Could not finish the book.</p>}
+            </div>
+          )}
+
           <div className="card settings-card">
             <h3>Reprocess</h3>
             <p className="muted">
@@ -197,6 +218,18 @@ export function BookSettingsPage() {
             )}
           </div>
         </>
+      )}
+
+      {confirm === "finish" && (
+        <ConfirmDialog
+          title="Finish this book?"
+          message="Every remaining untriaged word is marked as known. Use this only when you've worked through the words you care about."
+          confirmLabel="Finish book"
+          danger
+          busy={finish.isPending}
+          onConfirm={() => finish.mutate()}
+          onCancel={() => setConfirm(null)}
+        />
       )}
 
       {confirm === "reprocess" && (

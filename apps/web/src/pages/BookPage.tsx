@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   keepPreviousData,
@@ -15,11 +15,8 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import {
-  finishBook,
-  bookCoverUrl,
   getBook,
   getBookWords,
-  request,
   reviewBatch,
   setWordStatus,
   type BookWordRow,
@@ -44,7 +41,8 @@ const TRIAGE: { status: UserWordStatus; label: string; cls: string }[] = [
   { status: "ignored", label: "Ignore", cls: "gray" },
 ];
 
-export function BookPage() {
+export function BookPage({ cardMode = false }: { cardMode?: boolean }) {
+  const navigate = useNavigate();
   const { id = "" } = useParams();
   const qc = useQueryClient();
 
@@ -68,10 +66,7 @@ export function BookPage() {
   // as you work it, without pulling in new words (the user reviews a fixed batch).
   const [triaged, setTriaged] = useState<Set<string>>(new Set());
   const [openWord, setOpenWord] = useState<BookWordRow | null>(null);
-  const [confirmFinish, setConfirmFinish] = useState(false);
   const [confirmComplete, setConfirmComplete] = useState(false);
-  const [cardMode, setCardMode] = useState(false);
-
   function resetView() {
     setPageIndex(0);
     setTriaged(new Set());
@@ -96,20 +91,7 @@ export function BookPage() {
     },
   });
   const book = bookQ.data;
-  // A cover that fails to load falls back to the plain text header.
-  const [coverFailed, setCoverFailed] = useState(false);
-  const cover = book && !coverFailed ? bookCoverUrl(book) : null;
   const ready = book?.status === "ready";
-  const preparePath = "/books/" + id + "/prepare";
-  const link = useQuery({
-    queryKey: ["prepare", preparePath, "link"],
-    queryFn: () => request<{ linked: boolean }>("/api" + preparePath + "/link"),
-    enabled: ready,
-    retry: false,
-    gcTime: 0,
-  });
-
-  const linked = link.data?.linked && !link.isError;
 
   const sortParam =
     sorting.map((s) => `${s.id}:${s.desc ? "desc" : "asc"}`).join(",") || undefined;
@@ -287,7 +269,7 @@ export function BookPage() {
     getCoreRowModel: getCoreRowModel(),
   });
 
-  // Drop the frozen batch and pull a fresh one (used after "Finish book" and to advance
+  // Drop the frozen batch and pull a fresh one (used to advance
   // to the next batch once the current one is fully triaged).
   const reloadQueue = () => {
     setTriaged(new Set());
@@ -297,14 +279,6 @@ export function BookPage() {
     // Land back at the top so the next batch starts from the first row.
     window.scrollTo({ top: 0 });
   };
-  const finish = useMutation({
-    mutationFn: () => finishBook(id),
-    onSuccess: () => {
-      reloadQueue();
-      setConfirmFinish(false);
-    },
-  });
-
   // "Complete batch": mark every word still showing in the current batch as known in one
   // request, then advance to the next batch. Per-row "Learning"/"Ignore" already dropped
   // out of visibleRows, so this only resolves the ones you haven't picked out.
@@ -324,315 +298,229 @@ export function BookPage() {
 
   return (
     <section>
-      <div className="page-head book-actions">
-        <Link to="/" className="linkbtn">
-          ← Books
-        </Link>
-        <span className="grow" />
-        {ready && <Link to={linked ? preparePath : preparePath + "?link=1"} className="btn primary slim">
-          {linked ? "Upcoming vocabulary" : "Link Requesto"}
-        </Link>}
-        {ready && <Link to={`/books/${id}/recaps`} className="btn slim">Recaps</Link>}
-        {ready && book && ["en", "es", "ro"].includes(book.language.slice(0, 2).toLowerCase()) && (
-          <Link to={`/books/${id}/reading`} className="btn ghost slim">
-            Adapted
-          </Link>
-        )}
-        {ready && (
-          <Link to={`/books/${id}/dictionary`} className="btn ghost slim">
-            Dictionary
-          </Link>
-        )}
-        <Link to={`/books/${id}/settings`} className="btn ghost slim">
-          Settings
-        </Link>
-        {ready && (
-          <button className="btn ghost slim" onClick={() => setConfirmFinish(true)}>
-            Finish book
-          </button>
-        )}
+      <div className="page-head book-review-head">
+        <Link to={`/books/${id}`} className="linkbtn">← Book</Link>
+        <h2>{book?.title}</h2>
       </div>
-
-      {bookQ.isLoading ? (
+      {bookQ.isLoading || (ready && wordsQ.isLoading) ? (
         <p className="muted">Loading…</p>
-      ) : !book ? (
-        <p className="error">Book not found.</p>
+      ) : !book || wordsQ.isError ? (
+        <p className="error">Could not load vocabulary.</p>
+      ) : !ready ? (
+        <p className="muted">Vocabulary will be available after processing.</p>
+      ) : cardMode ? (
+        visibleRows.length ? (
+          <CardMode
+            bookId={id}
+            language={book.language}
+            rows={visibleRows}
+            onDecide={markWord}
+            onRestore={unhideFromBatch}
+            onClose={() => navigate(`/books/${id}`, { replace: true })}
+          />
+        ) : (
+          <p className="muted">No words in this batch. Check your vocabulary filters.</p>
+        )
       ) : (
         <>
-          <div className={`book-header${cover ? " has-cover" : ""}`}>
-            {cover && (
-              <img
-                className="book-cover"
-                src={cover}
-                alt=""
-                onError={() => setCoverFailed(true)}
-              />
-            )}
-            <h2>{book.title}</h2>
-            {book.author && <p className="muted">{book.author}</p>}
-            <p className="muted small book-sub">
-              {book.status !== "ready" ? (
-                <span className="pill amber">{book.status}</span>
-              ) : (
-                <>
-                  <span>{book.chapterCount ?? "—"} chapters</span>
-                  {stats && (
-                    <>
-                      <span>
-                        <strong>{stats.remaining.toLocaleString()}</strong> to review
-                      </span>
-                      <span>{stats.total.toLocaleString()} words in book</span>
-                      {book.reviewedAt && <span className="pill green">reviewed</span>}
-                    </>
-                  )}
-                </>
-              )}
-            </p>
-          </div>
-
-          {book.status === "failed" && (
-            <p className="error">Processing failed: {book.error}</p>
-          )}
-          {(book.status === "uploaded" || book.status === "processing") && (
-            <p className="muted">Analyzing the book… this updates automatically.</p>
-          )}
-
-          {ready && (
-            <FilterSheet applied={appliedFilters}>
-              <label className="ctl">
-                <span className="ctl-name">Show</span>
-                <span className="ctl-field">
-                  <select
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      resetView();
-                    }}
-                  >
-                    {PAGE_SIZES.map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                  <span>per batch</span>
-                </span>
-              </label>
-
-              <LevelRange
-                from={minLevel}
-                to={maxLevel}
-                onChange={({ from, to }) => {
-                  setMinLevel(from);
-                  setMaxLevel(to);
-                  resetView();
-                }}
-              />
-
-              <label className="ctl">
-                View
+          <FilterSheet applied={appliedFilters}>
+            <label className="ctl">
+              <span className="ctl-name">Show</span>
+              <span className="ctl-field">
                 <select
-                  value={view}
+                  value={pageSize}
                   onChange={(e) => {
-                    setView(e.target.value);
+                    setPageSize(Number(e.target.value));
                     resetView();
                   }}
                 >
-                  <option value="">To review</option>
-                  <option value="all">All words</option>
-                  <option value="known">Known</option>
-                  <option value="learning">Learning</option>
-                  <option value="ignored">Ignored</option>
-                </select>
-              </label>
-
-              <input
-                type="search"
-                className="search-input"
-                placeholder="Search words…"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                aria-label="Search words"
-              />
-
-              <span className="grow" />
-              <span className="muted small hint">Shift-click headers to multi-sort</span>
-            </FilterSheet>
-          )}
-
-          {ready && (
-            <>
-              {stats && (
-                <p className="stats-line muted small">
-                  <strong>{visibleRows.length.toLocaleString()}</strong>
-                  {" words left in this batch"}
-                  {/* The filter itself is named on the pills (or in the toolbar). This
-                      count is only here so a short batch isn't mistaken for the whole book. */}
-                  {levelLabel || search ? (
-                    <>
-                      {" · "}
-                      <strong>{stats.filtered.toLocaleString()}</strong>
-                      {" match your filter"}
-                    </>
-                  ) : (
-                    toReview && ` · ${stats.remaining.toLocaleString()} to review in book`
-                  )}
-                </p>
-              )}
-
-              {/* Filters are set above; this turns whatever they left into a swipe deck. */}
-              {visibleRows.length > 0 && (
-                <div className="cards-cta">
-                  <button className="btn primary" onClick={() => setCardMode(true)}>
-                    Card mode →
-                  </button>
-                  <span className="muted small">
-                    Review these one card at a time — swipe or tap.
-                  </span>
-                </div>
-              )}
-
-              <div className="table-wrap">
-                <table className="words">
-                  <thead>
-                    {table.getHeaderGroups().map((hg) => (
-                      <tr key={hg.id}>
-                        {hg.headers.map((header) => {
-                          const sorted = header.column.getIsSorted();
-                          const canSort = header.column.getCanSort();
-                          const multi = sorting.length > 1;
-                          const align =
-                            header.column.id === "count"
-                              ? "right"
-                              : header.column.id === "triage"
-                                ? "right"
-                                : "";
-                          return (
-                            <th
-                              key={header.id}
-                              className={[
-                                `col-${header.column.id}`,
-                                align,
-                                canSort ? "sortable" : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" ")}
-                              onClick={
-                                canSort ? header.column.getToggleSortingHandler() : undefined
-                              }
-                            >
-                              {flexRender(
-                                header.column.columnDef.header,
-                                header.getContext(),
-                              )}
-                              {sorted && (
-                                <span className="sort-ind">
-                                  {sorted === "asc" ? " ▲" : " ▼"}
-                                  {multi && <sup>{header.column.getSortIndex() + 1}</sup>}
-                                </span>
-                              )}
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </thead>
-                  <tbody>
-                    {table.getRowModel().rows.map((row) => (
-                      <tr key={row.id}>
-                        {row.getVisibleCells().map((cell) => {
-                          const align =
-                            cell.column.id === "count"
-                              ? "right"
-                              : cell.column.id === "triage"
-                                ? "right"
-                                : "";
-                          return (
-                            <td
-                              key={cell.id}
-                              className={[`col-${cell.column.id}`, align]
-                                .filter(Boolean)
-                                .join(" ")}
-                            >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                {visibleRows.length === 0 &&
-                  (batchDone ? (
-                    <div className="empty batch-done">
-                      <p className="muted">Batch triaged — nice work.</p>
-                      <button className="btn primary" onClick={reloadQueue}>
-                        Load next batch →
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="muted empty">
-                      {!toReview
-                        ? "No words match this view."
-                        : levelLabel
-                          ? `No untriaged ${levelLabel} words.`
-                          : "No words left in the queue — this book is fully triaged."}
-                    </p>
+                  {PAGE_SIZES.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
                   ))}
+                </select>
+                <span>per batch</span>
+              </span>
+            </label>
+            <LevelRange
+              from={minLevel}
+              to={maxLevel}
+              onChange={({ from, to }) => {
+                setMinLevel(from);
+                setMaxLevel(to);
+                resetView();
+              }}
+            />
+            <label className="ctl">
+              View
+              <select
+                value={view}
+                onChange={(e) => {
+                  setView(e.target.value);
+                  resetView();
+                }}
+              >
+                <option value="">To review</option>
+                <option value="all">All words</option>
+                <option value="known">Known</option>
+                <option value="learning">Learning</option>
+                <option value="ignored">Ignored</option>
+              </select>
+            </label>
+            <input
+              type="search"
+              className="search-input"
+              placeholder="Search words…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              aria-label="Search words"
+            />
+            <span className="grow" />
+            <span className="muted small hint">Shift-click headers to multi-sort</span>
+          </FilterSheet>
+        {stats && (
+          <p className="stats-line muted small">
+            <strong>{visibleRows.length.toLocaleString()}</strong>
+            {visibleRows.length === 1 ? " word left in this batch" : " words left in this batch"}
+            {/* The filter itself is named on the pills (or in the toolbar). This
+                count is only here so a short batch isn't mistaken for the whole book. */}
+            {levelLabel || search ? (
+              <>
+                {" · "}
+                <strong>{stats.filtered.toLocaleString()}</strong>
+                {" match your filter"}
+              </>
+            ) : (
+              toReview && ` · ${stats.remaining.toLocaleString()} to review in book`
+            )}
+          </p>
+        )}
+        <div className="table-wrap">
+          <table className="words">
+            <thead>
+              {table.getHeaderGroups().map((hg) => (
+                <tr key={hg.id}>
+                  {hg.headers.map((header) => {
+                    const sorted = header.column.getIsSorted();
+                    const canSort = header.column.getCanSort();
+                    const multi = sorting.length > 1;
+                    const align =
+                      header.column.id === "count"
+                        ? "right"
+                        : header.column.id === "triage"
+                          ? "right"
+                          : "";
+                    return (
+                      <th
+                        key={header.id}
+                        className={[
+                          `col-${header.column.id}`,
+                          align,
+                          canSort ? "sortable" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onClick={
+                          canSort ? header.column.getToggleSortingHandler() : undefined
+                        }
+                      >
+                        {flexRender(
+                          header.column.columnDef.header,
+                          header.getContext(),
+                        )}
+                        {sorted && (
+                          <span className="sort-ind">
+                            {sorted === "asc" ? " ▲" : " ▼"}
+                            {multi && <sup>{header.column.getSortIndex() + 1}</sup>}
+                          </span>
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody>
+              {table.getRowModel().rows.map((row) => (
+                <tr key={row.id}>
+                  {row.getVisibleCells().map((cell) => {
+                    const align =
+                      cell.column.id === "count"
+                        ? "right"
+                        : cell.column.id === "triage"
+                          ? "right"
+                          : "";
+                    return (
+                      <td
+                        key={cell.id}
+                        className={[`col-${cell.column.id}`, align]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {visibleRows.length === 0 &&
+            (batchDone ? (
+              <div className="empty batch-done">
+                <p className="muted">Batch triaged — nice work.</p>
+                <button className="btn primary" onClick={reloadQueue}>
+                  Load next batch →
+                </button>
               </div>
-
-              {/* Browse other batches; triaging happens per-row, in place. */}
-              <div className="review-bar">
-                <div className="pager">
-                  <button
-                    className="btn ghost"
-                    disabled={pageIndex === 0}
-                    onClick={() => {
-                      setPageIndex((p) => Math.max(0, p - 1));
-                      setTriaged(new Set());
-                    }}
-                  >
-                    ← Prev
-                  </button>
-                  <span className="muted small">Batch {pageIndex + 1}</span>
-                  <button
-                    className="btn ghost"
-                    disabled={!hasMore}
-                    onClick={() => {
-                      setPageIndex((p) => p + 1);
-                      setTriaged(new Set());
-                    }}
-                  >
-                    Next →
-                  </button>
-                </div>
-                {toReview && visibleRows.length > 0 && (
-                  <div className="review-actions">
-                    <button
-                      className="btn primary"
-                      onClick={() => setConfirmComplete(true)}
-                    >
-                      Complete batch
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
+            ) : (
+              <p className="muted empty">
+                {!toReview
+                  ? "No words match this view."
+                  : levelLabel
+                    ? `No untriaged ${levelLabel} words.`
+                    : "No words left in the queue — this book is fully triaged."}
+              </p>
+            ))}
+        </div>
+        {/* Browse other batches; triaging happens per-row, in place. */}
+        <div className="review-bar">
+          <div className="pager">
+            <button
+              className="btn ghost"
+              disabled={pageIndex === 0}
+              onClick={() => {
+                setPageIndex((p) => Math.max(0, p - 1));
+                setTriaged(new Set());
+              }}
+            >
+              ← Prev
+            </button>
+            <span className="muted small">Batch {pageIndex + 1}</span>
+            <button
+              className="btn ghost"
+              disabled={!hasMore}
+              onClick={() => {
+                setPageIndex((p) => p + 1);
+                setTriaged(new Set());
+              }}
+            >
+              Next →
+            </button>
+          </div>
+          {toReview && visibleRows.length > 0 && (
+            <div className="review-actions">
+              <button
+                className="btn primary"
+                onClick={() => setConfirmComplete(true)}
+              >
+                Complete batch
+              </button>
+            </div>
           )}
+        </div>
         </>
-      )}
-
-      {confirmFinish && (
-        <ConfirmDialog
-          title="Finish this book?"
-          message="Every remaining untriaged word is marked as known. Use this only when you've worked through the words you care about."
-          confirmLabel="Finish book"
-          danger
-          busy={finish.isPending}
-          onConfirm={() => finish.mutate()}
-          onCancel={() => setConfirmFinish(false)}
-        />
       )}
 
       {confirmComplete && (
@@ -645,18 +533,6 @@ export function BookPage() {
           busy={completeBatch.isPending}
           onConfirm={() => completeBatch.mutate()}
           onCancel={() => setConfirmComplete(false)}
-        />
-      )}
-
-      {cardMode && book && (
-        <CardMode
-          bookId={id}
-          language={book.language}
-          rows={visibleRows}
-          // Same triage path as the per-row buttons: mark, and drop from the frozen batch.
-          onDecide={markWord}
-          onRestore={unhideFromBatch}
-          onClose={() => setCardMode(false)}
         />
       )}
 
