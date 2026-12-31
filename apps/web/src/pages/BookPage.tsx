@@ -1,5 +1,6 @@
+import { BookPageHeader } from "../components/BookPageHeader";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   keepPreviousData,
@@ -298,10 +299,7 @@ export function BookPage({ cardMode = false }: { cardMode?: boolean }) {
 
   return (
     <section>
-      <div className="page-head book-review-head">
-        <Link to={`/books/${id}`} className="linkbtn">← Book</Link>
-        <h2>{book?.title}</h2>
-      </div>
+      <BookPageHeader title={book?.title} />
       {bookQ.isLoading || (ready && wordsQ.isLoading) ? (
         <p className="muted">Loading…</p>
       ) : !book || wordsQ.isError ? (

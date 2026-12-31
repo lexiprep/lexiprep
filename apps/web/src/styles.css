@@ -2305,17 +2305,34 @@ kbd {
   margin: 0 auto;
   padding: 20px 16px 80px;
 }
-.dict-head {
+.book-page-header,
+.reading-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
 }
-.dict-title {
+.book-page-header .linkbtn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-right: 8px;
+}
+.book-page-header h1 {
+  font-size: 1rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.reading-header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.reading-header .book-page-header {
+  flex: 1 1 16rem;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.dict-page .book-page-header {
+  margin-bottom: 12px;
 }
 .dict-input {
   width: 100%;
@@ -2380,7 +2397,7 @@ kbd {
   --hover: #161b22;
   --row-hover: #0d1116;
 }
-[data-theme="dark"].dict-mode .dict-head,
+[data-theme="dark"].dict-mode .book-page-header,
 [data-theme="dark"].dict-mode .dict-input:placeholder-shown:not(:focus) {
   opacity: 0.6;
 }
@@ -2519,7 +2536,7 @@ table.words.lookups th.col-last {
 .book-menu nav a {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   min-height: 48px;
   padding: 10px 16px;
   text-decoration: none;
@@ -2529,7 +2546,13 @@ table.words.lookups th.col-last {
 .book-menu nav a + a {
   border-top: 1px solid var(--border);
 }
+.book-menu nav svg {
+  flex: none;
+  color: var(--accent);
+}
 .book-menu nav a::after {
+  flex: none;
+  margin-left: auto;
   content: "";
   width: 8px;
   height: 8px;
@@ -2540,15 +2563,6 @@ table.words.lookups th.col-last {
 .book-menu nav a:hover,
 .book-menu nav a:focus-visible {
   color: var(--accent);
-}
-.book-review-head .linkbtn {
-  flex: none;
-}
-.book-review-head h2 {
-  font-size: 1rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .recap-choices {
   display: grid;

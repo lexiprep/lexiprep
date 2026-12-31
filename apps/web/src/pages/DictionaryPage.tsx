@@ -1,5 +1,6 @@
+import { BookPageHeader } from "../components/BookPageHeader";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getBook,
@@ -108,12 +109,7 @@ export function DictionaryPage() {
 
   return (
     <main className="dict-page">
-      <div className="dict-head">
-        <Link to={`/books/${id}`} className="linkbtn">
-          ← Book
-        </Link>
-        {book && <span className="dict-title muted small">{book.title}</span>}
-      </div>
+      <BookPageHeader title={book?.title} />
 
       {bookQ.isLoading ? (
         <p className="muted">Loading…</p>

@@ -1,3 +1,4 @@
+import { BookPageHeader } from "../components/BookPageHeader";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -349,13 +350,7 @@ export function PreparePage({ recaps = false }: { recaps?: boolean }) {
   const data = query.data;
   return (
     <div className="prep">
-      <nav className="prep-actions" aria-label="Reading tools">
-        <Link to={"/books/" + id} className="linkbtn">← Book</Link>
-        {recaps && data?.position?.remote && data.position.page <= data.position.endPage &&
-          <Link to={"/books/" + id + "/prepare"} className="linkbtn">Upcoming vocabulary</Link>}
-        {!recaps && <Link to={"/books/" + id + "/recaps"} className="linkbtn">Recaps</Link>}
-      </nav>
-      <h1>{data?.title ?? "Prepare"}</h1>
+      <BookPageHeader title={data?.title} />
       {query.error ? <div>
         <p className="error">{query.error.message}</p>
         <button className="btn" onClick={() => setRetry(true)}>Retry</button>

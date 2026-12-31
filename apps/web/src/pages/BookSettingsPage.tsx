@@ -1,5 +1,6 @@
+import { BookPageHeader } from "../components/BookPageHeader";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteBook, finishBook, getBook, reprocessBook, updateBook } from "../lib/api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -71,12 +72,7 @@ export function BookSettingsPage() {
 
   return (
     <section>
-      <div className="page-head">
-        <Link to={`/books/${id}`} className="linkbtn">
-          ← Back to book
-        </Link>
-        <span className="grow" />
-      </div>
+      <BookPageHeader title={book?.title} />
 
       {bookQ.isLoading ? (
         <p className="muted">Loading…</p>
@@ -84,10 +80,7 @@ export function BookSettingsPage() {
         <p className="error">Book not found.</p>
       ) : (
         <>
-          <div className="book-header">
-            <h2>{book.title}</h2>
-            <p className="muted small">Settings</p>
-          </div>
+          <h2 className="book-header">Settings</h2>
 
           <div className="card settings-card">
             <h3>Details</h3>

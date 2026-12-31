@@ -1,5 +1,6 @@
+import { BookPageHeader } from "../components/BookPageHeader";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
@@ -73,11 +74,8 @@ export function ReadingPage() {
 
   return (
     <section>
-      <div className="page-head">
-        <Link to={`/books/${id}`} className="linkbtn">
-          ← Book
-        </Link>
-        <span className="grow" />
+      <div className="reading-header">
+        <BookPageHeader title={book.data?.title} />
         {done && (
           <a className="btn ghost slim" href={`/api/books/${id}/adaptation.epub`}>
             Download EPUB
